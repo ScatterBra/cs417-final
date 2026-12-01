@@ -31,6 +31,7 @@ public partial class GridSystem
             ?? (Component)col.GetComponentInParent<EdgePiece>()
             ?? (Component)col.GetComponentInParent<PillarPiece>()
             ?? (Component)col.GetComponentInParent<BalconyPiece>()
+            ?? (Component)col.GetComponentInParent<PlatformPiece>()
             ?? (Component)col.GetComponentInParent<StairPiece>()
             ?? (Component)col.GetComponentInParent<RoofPiece>()
             ?? col.GetComponentInParent<FloorPiece>();
@@ -57,16 +58,16 @@ public partial class GridSystem
             case WallPiece w:
             {
                 var style = FindWallKindStyle(w.opening, w.styleName);
-                info.title = w.opening == WallOpening.None ? "Wall"
-                    : w.opening == WallOpening.Shoji ? "Shoji door" : w.opening.ToString();
-                info.cost = wallPrice + (w.opening == WallOpening.Door ? doorPrice
-                    : w.opening == WallOpening.Window ? windowPrice : w.opening == WallOpening.Shoji ? shojiPrice : 0);
+                string label = OpeningLabel(w.opening);
+                info.title = char.ToUpperInvariant(label[0]) + label.Substring(1);
+                info.cost = wallPrice + OpeningPrice(w.opening);
                 info.material = StyleLabel(style, "Plaster");
                 info.color = ColorOf(style, w.opening == WallOpening.None ? wallMaterial : frameMaterial);
                 info.height = wallHeight;
                 info.level = w.level;
                 info.rotation = Facing(w.dir);
                 info.width = w.opening == WallOpening.None ? Metres(cellSize)
+                    : w.opening == WallOpening.Tokonoma ? Metres(cellSize) + " (alcove " + Metres(cellSize * 0.9f) + " × 0.45 m)"
                     : Metres(cellSize) + " (opening " + Metres(cellSize * (w.opening == WallOpening.Window ? 0.7f : 0.85f)) + ")";
                 info.supported = w.opening != WallOpening.None || EdgeHasFloor(w.x, w.z, w.dir, w.level);
                 info.support = w.opening != WallOpening.None ? "Set into a wall"
@@ -77,17 +78,30 @@ public partial class GridSystem
             case EdgePiece e:
             {
                 var style = FindEdgeStyle(e.kind, e.styleName);
-                info.title = e.kind == EdgeKind.HalfWall ? "Half-wall" : e.kind.ToString();
+                string label = EdgeLabel(e.kind);
+                info.title = char.ToUpperInvariant(label[0]) + label.Substring(1);
                 info.cost = EdgePrice(e.kind);
-                info.material = StyleLabel(style, e.kind == EdgeKind.HalfWall ? "Plaster" : "Wood");
+                info.material = StyleLabel(style, IsMasonryEdge(e.kind) ? "Plaster" : "Wood");
                 info.color = ColorOf(style, frameMaterial);
                 info.height = EdgeHeight(e.kind);
                 info.level = e.level;
                 info.rotation = Facing(e.dir);
                 info.width = Metres(cellSize);
-                info.supported = e.kind == EdgeKind.Fence ? e.level == 0 : EdgeHasDeck(e.x, e.z, e.dir, e.level);
-                info.support = e.kind == EdgeKind.Fence ? "Posts in the ground"
-                    : info.supported ? "Stands on a floor or balcony" : "Nothing under it!";
+                switch (e.kind)
+                {
+                    case EdgeKind.Fence:
+                        info.supported = e.level == 0;
+                        info.support = "Posts in the ground";
+                        break;
+                    case EdgeKind.FenceGate:
+                        info.supported = EdgeHasFenceInLine(e.x, e.z, e.dir, e.level);
+                        info.support = info.supported ? "Hung in a fence" : "No fence beside it!";
+                        break;
+                    default:
+                        info.supported = EdgeHasDeck(e.x, e.z, e.dir, e.level);
+                        info.support = info.supported ? "Stands on a floor or balcony" : "Nothing under it!";
+                        break;
+                }
                 info.supplies = BillForEdge(e.kind);
                 return true;
             }
@@ -159,6 +173,31 @@ public partial class GridSystem
                 info.support = p.level == 0 ? "On the ground"
                     : info.supported ? "Stands on a floor or balcony" : "Nothing under it!";
                 info.supplies = BillForPillar();
+                return true;
+            }
+            case PlatformPiece pf:
+            {
+                var style = FindSupportStyle(platformStyles[pf.kind], pf.styleName);
+                string label = PlatformLabel(pf.kind);
+                info.title = char.ToUpperInvariant(label[0]) + label.Substring(1);
+                info.cost = PlatformPrice(pf.kind);
+                info.material = StyleLabel(style, "Wood deck");
+                info.color = ColorOf(style, floorMaterial);
+                info.height = pf.kind == PlatformKind.Engawa ? engawaHeight : splitLevelRise;
+                info.level = pf.level;
+                info.rotation = "0° (square)";
+                info.width = Metres(cellSize) + " × " + Metres(cellSize);
+                if (pf.kind == PlatformKind.Engawa)
+                {
+                    info.supported = CellTouchesFloor(pf.x, pf.z, pf.level);
+                    info.support = info.supported ? "Runs along the floor edge" : "Not attached to the house!";
+                }
+                else
+                {
+                    info.supported = HasFloor(pf.x, pf.z, pf.level);
+                    info.support = info.supported ? "Raised on a floor tile" : "No floor under it!";
+                }
+                info.supplies = BillForPlatform(pf.kind);
                 return true;
             }
             case BalconyPiece b:

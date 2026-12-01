@@ -64,8 +64,9 @@ public partial class GridSystem
         return b >= 0 && (HasPillar(x, z, b) || HasPillar(x + 1, z, b) || HasPillar(x, z + 1, b) || HasPillar(x + 1, z + 1, b));
     }
 
-    /// <summary>Something to stand on: a floor tile or a balcony deck.</summary>
-    public bool HasDeck(int x, int z, int level) => HasFloor(x, z, level) || HasBalcony(x, z, level);
+    /// <summary>Something to stand on: a floor tile, a balcony deck or an engawa.</summary>
+    public bool HasDeck(int x, int z, int level) =>
+        HasFloor(x, z, level) || HasBalcony(x, z, level) || HasEngawa(x, z, level);
 
     public Vector3 PillarBaseLocal(int x, int z, int level) => new Vector3(x * cellSize, LevelBaseY(level), z * cellSize);
     public Vector3 PillarCenterWorld(int x, int z, int level) =>

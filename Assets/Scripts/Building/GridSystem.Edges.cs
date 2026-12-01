@@ -14,12 +14,17 @@ public partial class GridSystem
     public float halfWallHeight = 1.1f;
     public float railingHeight = 1.0f;
     public float fenceHeight = 1.2f;
+    public float lowWallHeight = 0.6f;
 
     [Header("Prices (newer pieces)")]
     public int shojiPrice = 900;
     public int halfWallPrice = 300;
     public int railingPrice = 250;
     public int fencePrice = 150;
+    public int lowWallPrice = 200;
+    public int fenceGatePrice = 300;
+    public int archedDoorPrice = 1000;
+    public int tokonomaPrice = 1200;
 
     readonly Dictionary<long, EdgePiece> edges = new Dictionary<long, EdgePiece>();
     [System.NonSerialized] Transform edgeRoot;
@@ -31,11 +36,31 @@ public partial class GridSystem
 
     static string EdgeName(EdgeKind k, int x, int z, int dir, int level) => $"Edge_{k}_{x}_{z}_{dir}_{level}";
 
-    public float EdgeHeight(EdgeKind k) =>
-        k == EdgeKind.HalfWall ? halfWallHeight : k == EdgeKind.Railing ? railingHeight : fenceHeight;
+    public float EdgeHeight(EdgeKind k)
+    {
+        switch (k)
+        {
+            case EdgeKind.HalfWall: return halfWallHeight;
+            case EdgeKind.Railing: return railingHeight;
+            case EdgeKind.LowWall: return lowWallHeight;
+            default: return fenceHeight; // fence, fence gate
+        }
+    }
 
-    public int EdgePrice(EdgeKind k) =>
-        k == EdgeKind.HalfWall ? halfWallPrice : k == EdgeKind.Railing ? railingPrice : fencePrice;
+    public int EdgePrice(EdgeKind k)
+    {
+        switch (k)
+        {
+            case EdgeKind.HalfWall: return halfWallPrice;
+            case EdgeKind.Railing: return railingPrice;
+            case EdgeKind.LowWall: return lowWallPrice;
+            case EdgeKind.FenceGate: return fenceGatePrice;
+            default: return fencePrice;
+        }
+    }
+
+    /// <summary>Masonry low edges (plaster look) vs timber ones.</summary>
+    public static bool IsMasonryEdge(EdgeKind k) => k == EdgeKind.HalfWall || k == EdgeKind.LowWall;
 
     /// <summary>Hook for EnsureInit.</summary>
     void InitEdges()
@@ -159,7 +184,7 @@ public partial class GridSystem
     public string DefaultEdgeStyleName(EdgeKind kind)
     {
         LoadEdgeStyles();
-        string preferred = kind == EdgeKind.HalfWall ? "White" : "Wood";
+        string preferred = IsMasonryEdge(kind) ? "White" : "Wood";
         var hit = FindEdgeStyle(kind, preferred);
         if (hit != null) return hit.name;
         var arr = edgeStyles[kind];
@@ -169,7 +194,7 @@ public partial class GridSystem
     Material EdgeMaterialFor(EdgeKind kind, string styleName)
     {
         var s = FindEdgeStyle(kind, styleName);
-        if (s == null) return kind == EdgeKind.HalfWall ? wallMaterial : frameMaterial;
+        if (s == null) return IsMasonryEdge(kind) ? wallMaterial : frameMaterial;
         if (s.material != null) return s.material;
         string key = kind + ":" + s.name;
         if (!edgeStyleMats.TryGetValue(key, out var m) || m == null)
@@ -206,10 +231,27 @@ public partial class GridSystem
         float H = EdgeHeight(piece.kind);
         Material m = EdgeMaterialFor(piece.kind, piece.styleName);
 
-        // one simple box collider on the piece: blocks walking, catches build rays
-        var box = piece.gameObject.AddComponent<BoxCollider>();
-        box.center = new Vector3(0f, H * 0.5f, 0f);
-        box.size = new Vector3(L, H, Mathf.Max(wallThickness, 0.1f));
+        // one simple box collider on the piece: blocks walking, catches build rays.
+        // A gate only blocks at its posts, so walkers can pass through it.
+        if (piece.kind == EdgeKind.FenceGate)
+        {
+            float px = L * 0.5f - 0.06f;
+            foreach (float sx in new[] { -px, px })
+            {
+                var post = piece.gameObject.AddComponent<BoxCollider>();
+                post.center = new Vector3(sx, H * 0.5f + 0.05f, 0f);
+                post.size = new Vector3(0.12f, H + 0.1f, 0.12f);
+            }
+            var pick = piece.gameObject.AddComponent<BoxCollider>(); // thin, high: still catches build rays
+            pick.center = new Vector3(0f, H + 0.02f, 0f);
+            pick.size = new Vector3(L, 0.06f, 0.06f);
+        }
+        else
+        {
+            var box = piece.gameObject.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, H * 0.5f, 0f);
+            box.size = new Vector3(L, H, Mathf.Max(wallThickness, 0.1f));
+        }
 
         var style = FindEdgeStyle(piece.kind, piece.styleName);
         if (style != null && style.prefab != null)
@@ -237,6 +279,7 @@ public partial class GridSystem
 
         switch (piece.kind)
         {
+            case EdgeKind.LowWall: // a knee-high garden / planter wall
             case EdgeKind.HalfWall:
             {
                 float T = wallThickness;
@@ -273,6 +316,38 @@ public partial class GridSystem
                     float px = -half + 0.05f + pw * (i + 0.5f);
                     Part("Picket", new Vector3(px, 0.05f, 0.09f), new Vector3(pw * 0.72f, H - 0.12f, 0.025f), m);
                 }
+                break;
+            }
+            case EdgeKind.FenceGate:
+            {
+                // two sturdier posts, a framed gate leaf with a diagonal brace, a latch
+                float half = L * 0.5f - 0.06f;
+                Part("PostL", new Vector3(-half, 0f, 0f), new Vector3(0.12f, H + 0.1f, 0.12f), frameMaterial);
+                Part("PostR", new Vector3(half, 0f, 0f), new Vector3(0.12f, H + 0.1f, 0.12f), frameMaterial);
+                Part("CapL", new Vector3(-half, H + 0.1f, 0f), new Vector3(0.16f, 0.04f, 0.16f), m);
+                Part("CapR", new Vector3(half, H + 0.1f, 0f), new Vector3(0.16f, 0.04f, 0.16f), m);
+                float leafW = 2f * half - 0.16f, leafH = H - 0.2f, z = 0.04f;
+                Part("RailBottom", new Vector3(0f, 0.12f, z), new Vector3(leafW, 0.07f, 0.04f), m);
+                Part("RailTop", new Vector3(0f, 0.12f + leafH - 0.07f, z), new Vector3(leafW, 0.07f, 0.04f), m);
+                Part("StileL", new Vector3(-leafW * 0.5f + 0.035f, 0.12f, z), new Vector3(0.07f, leafH, 0.04f), m);
+                Part("StileR", new Vector3(leafW * 0.5f - 0.035f, 0.12f, z), new Vector3(0.07f, leafH, 0.04f), m);
+                const int slats = 4;
+                for (int i = 1; i <= slats; i++)
+                {
+                    float sx = -leafW * 0.5f + leafW * i / (slats + 1);
+                    Part("Slat", new Vector3(sx, 0.19f, z + 0.01f), new Vector3(0.06f, leafH - 0.14f, 0.02f), m);
+                }
+                // diagonal brace (a rotated bar from the hinge-side bottom to the latch-side top)
+                var brace = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                brace.name = "Brace";
+                Kill(brace.GetComponent<Collider>());
+                brace.transform.SetParent(piece.transform, false);
+                float bw = leafW - 0.14f, bh = leafH - 0.14f;
+                brace.transform.localPosition = new Vector3(0f, 0.12f + leafH * 0.5f, z - 0.025f);
+                brace.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(bh, bw) * Mathf.Rad2Deg);
+                brace.transform.localScale = new Vector3(Mathf.Sqrt(bw * bw + bh * bh), 0.06f, 0.025f);
+                brace.GetComponent<MeshRenderer>().sharedMaterial = m;
+                Part("Latch", new Vector3(leafW * 0.5f - 0.02f, H * 0.55f, z + 0.03f), new Vector3(0.1f, 0.03f, 0.03f), frameMaterial);
                 break;
             }
         }

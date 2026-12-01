@@ -26,6 +26,7 @@ public class BuildingData
     public List<EdgeEntry> edges = new List<EdgeEntry>(); // absent in older saves -> empty
     public List<PillarEntry> pillars = new List<PillarEntry>();
     public List<BalconyEntry> balconies = new List<BalconyEntry>();
+    public List<PlatformEntry> platforms = new List<PlatformEntry>();
 }
 
 [Serializable] public class WallEntry { public int x, z, dir, level; public string opening; public string styleName; }
@@ -35,6 +36,7 @@ public class BuildingData
 [Serializable] public class EdgeEntry { public int x, z, dir, level; public string kind; public string styleName; }
 [Serializable] public class PillarEntry { public int x, z, level; public string styleName; }
 [Serializable] public class BalconyEntry { public int x, z, level; public string styleName; }
+[Serializable] public class PlatformEntry { public int x, z, level; public string kind; public string styleName; }
 
 /// <summary>Capture/apply the plot state as JSON; save/load it on disk.</summary>
 public static class BuildingSerializer
@@ -68,6 +70,8 @@ public static class BuildingSerializer
             d.pillars.Add(new PillarEntry { x = p.x, z = p.z, level = p.level, styleName = p.styleName });
         foreach (var b in grid.EnumerateBalconies())
             d.balconies.Add(new BalconyEntry { x = b.x, z = b.z, level = b.level, styleName = b.styleName });
+        foreach (var p in grid.EnumeratePlatforms())
+            d.platforms.Add(new PlatformEntry { x = p.x, z = p.z, level = p.level, kind = p.kind.ToString(), styleName = p.styleName });
         return d;
     }
 
@@ -86,6 +90,9 @@ public static class BuildingSerializer
             foreach (var p in data.pillars) grid.PlacePillar(p.x, p.z, p.level, p.styleName);
         if (data.balconies != null)
             foreach (var b in data.balconies) grid.PlaceBalcony(b.x, b.z, b.level, b.styleName);
+        if (data.platforms != null) // after floors and balconies; railings (edges) come next
+            foreach (var p in data.platforms)
+                if (Enum.TryParse(p.kind, true, out PlatformKind pk)) grid.PlacePlatform(pk, p.x, p.z, p.level, p.styleName);
         if (data.edges != null) // after balconies: railings may stand on them
             foreach (var e in data.edges)
                 if (Enum.TryParse(e.kind, true, out EdgeKind kind))

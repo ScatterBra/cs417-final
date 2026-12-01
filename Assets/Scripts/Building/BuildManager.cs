@@ -14,18 +14,74 @@ public class BuildManager : MonoBehaviour
 {
     // Append only (scene-serialized by index). HalfWall/Railing/Fence/Shoji are
     // variants shown under the Wall and Door toolbar groups.
-    public enum Tool { Wall, Floor, Erase, Door, Window, Stair, Roof, Furniture, HalfWall, Railing, Fence, Shoji, Pillar, Balcony, FlatRoof, GableRoof }
+    public enum Tool
+    {
+        Wall, Floor, Erase, Door, Window, Stair, Roof, Furniture, HalfWall, Railing, Fence, Shoji, Pillar, Balcony,
+        FlatRoof, GableRoof, LowWall, FenceGate, ArchedDoor, Tokonoma, Engawa, SplitLevel,
+    }
+
+    public static PlatformKind? PlatformKindOf(Tool t) =>
+        t == Tool.Engawa ? PlatformKind.Engawa : t == Tool.SplitLevel ? PlatformKind.SplitLevel : (PlatformKind?)null;
 
     static RoofShape RoofShapeOf(Tool t) =>
         t == Tool.FlatRoof ? RoofShape.Flat : t == Tool.GableRoof ? RoofShape.Gable : RoofShape.Hip;
 
     /// <summary>Low-edge kind for the edge tools, null for every other tool.</summary>
-    public static EdgeKind? EdgeKindOf(Tool t) =>
-        t == Tool.HalfWall ? EdgeKind.HalfWall : t == Tool.Railing ? EdgeKind.Railing
-        : t == Tool.Fence ? EdgeKind.Fence : (EdgeKind?)null;
+    public static EdgeKind? EdgeKindOf(Tool t)
+    {
+        switch (t)
+        {
+            case Tool.HalfWall: return EdgeKind.HalfWall;
+            case Tool.Railing: return EdgeKind.Railing;
+            case Tool.Fence: return EdgeKind.Fence;
+            case Tool.LowWall: return EdgeKind.LowWall;
+            case Tool.FenceGate: return EdgeKind.FenceGate;
+            default: return null;
+        }
+    }
 
-    static WallOpening OpeningOf(Tool t) =>
-        t == Tool.Door ? WallOpening.Door : t == Tool.Shoji ? WallOpening.Shoji : WallOpening.Window;
+    static Tool ToolForEdge(EdgeKind k)
+    {
+        switch (k)
+        {
+            case EdgeKind.HalfWall: return Tool.HalfWall;
+            case EdgeKind.Railing: return Tool.Railing;
+            case EdgeKind.LowWall: return Tool.LowWall;
+            case EdgeKind.FenceGate: return Tool.FenceGate;
+            default: return Tool.Fence;
+        }
+    }
+
+    /// <summary>Wall feature for the door-group / window tools.</summary>
+    static WallOpening OpeningOf(Tool t)
+    {
+        switch (t)
+        {
+            case Tool.Door: return WallOpening.Door;
+            case Tool.Shoji: return WallOpening.Shoji;
+            case Tool.ArchedDoor: return WallOpening.ArchedDoor;
+            case Tool.Tokonoma: return WallOpening.Tokonoma;
+            default: return WallOpening.Window;
+        }
+    }
+
+    static Tool ToolForOpening(WallOpening o)
+    {
+        switch (o)
+        {
+            case WallOpening.Door: return Tool.Door;
+            case WallOpening.Window: return Tool.Window;
+            case WallOpening.Shoji: return Tool.Shoji;
+            case WallOpening.ArchedDoor: return Tool.ArchedDoor;
+            case WallOpening.Tokonoma: return Tool.Tokonoma;
+            default: return Tool.Wall;
+        }
+    }
+
+    static FeedbackFX.Piece FxPieceFor(WallOpening o) =>
+        o == WallOpening.Window ? FeedbackFX.Piece.Window
+        : o == WallOpening.Shoji || o == WallOpening.Tokonoma ? FeedbackFX.Piece.Shoji
+        : FeedbackFX.Piece.Door;
 
     public GridSystem grid;
     public Tool tool = Tool.Wall;
@@ -63,9 +119,9 @@ public class BuildManager : MonoBehaviour
     int furnRot;
     string selectedFloorStyle; // empty = lay default style, never repaint
     string selectedWallStyle;   // empty = build default style, never repaint
-    string selectedDoorStyle;   // per-kind catalogs: door walls pick door styles
-    string selectedWindowStyle;
-    string selectedShojiStyle;
+    // per-kind catalogs: door walls pick door styles, windows window styles, ...
+    readonly System.Collections.Generic.Dictionary<WallOpening, string> selectedOpeningStyle =
+        new System.Collections.Generic.Dictionary<WallOpening, string>();
     string selectedPillarStyle;
     string selectedBalconyStyle;
     readonly System.Collections.Generic.Dictionary<EdgeKind, string> selectedEdgeStyle =
@@ -85,7 +141,7 @@ public class BuildManager : MonoBehaviour
 
     // Hold-to-erase locks onto the first category hit, so deleting furniture
     // can't cascade into the floor beneath it on the next held frame.
-    enum EraseKind { None, Wall, Stair, Furniture, Roof, Floor, Edge, Pillar, Balcony }
+    enum EraseKind { None, Wall, Stair, Furniture, Roof, Floor, Edge, Pillar, Balcony, Platform }
     EraseKind eraseLock;
     bool Allow(EraseKind k) => eraseLock == EraseKind.None || eraseLock == k;
 
@@ -242,9 +298,7 @@ public class BuildManager : MonoBehaviour
         if (got) ShowGhost(b.center, b.size + Vector3.one * 0.06f, true);
     }
 
-    int OpeningPrice(WallOpening o) =>
-        o == WallOpening.Door ? grid.doorPrice : o == WallOpening.Window ? grid.windowPrice
-        : o == WallOpening.Shoji ? grid.shojiPrice : 0;
+    int OpeningPrice(WallOpening o) => grid.OpeningPrice(o);
 
     // ---- Public API shared by keyboard shortcuts and UI buttons ----
 
@@ -386,19 +440,27 @@ public class BuildManager : MonoBehaviour
 
     public void SelectWallStyle(WallOpening kind, string styleName)
     {
-        if (kind == WallOpening.Door) { selectedDoorStyle = styleName; tool = Tool.Door; }
-        else if (kind == WallOpening.Window) { selectedWindowStyle = styleName; tool = Tool.Window; }
-        else if (kind == WallOpening.Shoji) { selectedShojiStyle = styleName; tool = Tool.Shoji; }
-        else { selectedWallStyle = styleName; tool = Tool.Wall; }
+        if (kind == WallOpening.None) { selectedWallStyle = styleName; tool = Tool.Wall; return; }
+        selectedOpeningStyle[kind] = styleName;
+        tool = ToolForOpening(kind);
     }
 
     public void SelectPillarStyle(string styleName) { selectedPillarStyle = styleName; tool = Tool.Pillar; }
     public void SelectBalconyStyle(string styleName) { selectedBalconyStyle = styleName; tool = Tool.Balcony; }
 
+    readonly System.Collections.Generic.Dictionary<PlatformKind, string> selectedPlatformStyle =
+        new System.Collections.Generic.Dictionary<PlatformKind, string>();
+
+    public void SelectPlatformStyle(PlatformKind kind, string styleName)
+    {
+        selectedPlatformStyle[kind] = styleName;
+        tool = kind == PlatformKind.Engawa ? Tool.Engawa : Tool.SplitLevel;
+    }
+
     public void SelectEdgeStyle(EdgeKind kind, string styleName)
     {
         selectedEdgeStyle[kind] = styleName;
-        tool = kind == EdgeKind.HalfWall ? Tool.HalfWall : kind == EdgeKind.Railing ? Tool.Railing : Tool.Fence;
+        tool = ToolForEdge(kind);
     }
     public bool OverviewOn => overviewMode;
     public string FurniturePlacementHint
@@ -877,6 +939,8 @@ public class BuildManager : MonoBehaviour
             case Tool.Door:
             case Tool.Window:
             case Tool.Shoji:
+            case Tool.ArchedDoor:
+            case Tool.Tokonoma:
             {
                 // Click semantics (no drag paint): solid wall -> add opening,
                 // same opening -> revert to solid wall, other opening -> swap.
@@ -891,22 +955,20 @@ public class BuildManager : MonoBehaviour
                         if (ruleErr != null) Reject(ruleErr, wc);
                         else
                         {
-                            string style = tool == Tool.Door ? selectedDoorStyle
-                                : tool == Tool.Shoji ? selectedShojiStyle : selectedWindowStyle;
+                            selectedOpeningStyle.TryGetValue(opening, out string style);
                             grid.TryGetWall(x, z, dir, currentLevel, out var wall);
                             // mirror ToggleOpening: same kind toggles back to solid (refund),
                             // except a restyle of the same kind
                             bool restyleOnly = wall.opening == opening && !string.IsNullOrEmpty(style) && wall.styleName != style;
                             var after = restyleOnly ? opening : (wall.opening == opening ? WallOpening.None : opening);
                             string money = BudgetError(OpeningPrice(after) - OpeningPrice(wall.opening),
-                                tool == Tool.Door ? "a door" : tool == Tool.Shoji ? "a shoji door" : "a window",
+                                (GridSystem.OpeningLabel(opening).StartsWith("a") ? "an " : "a ") + GridSystem.OpeningLabel(opening),
                                 GridSystem.BillForWall(after) - GridSystem.BillForWall(wall.opening));
                             if (money != null) Reject(money, wc);
                             else
                             {
                                 grid.ToggleOpening(x, z, dir, opening, currentLevel, style);
-                                var kind = tool == Tool.Door ? FeedbackFX.Piece.Door
-                                    : tool == Tool.Shoji ? FeedbackFX.Piece.Shoji : FeedbackFX.Piece.Window;
+                                var kind = FxPieceFor(opening);
                                 if (restyleOnly) FeedbackFX.I.Restyled(wc, grid.cellSize);
                                 else FeedbackFX.I.Thunk(wc, kind, grid.cellSize);
                             }
@@ -923,6 +985,8 @@ public class BuildManager : MonoBehaviour
             case Tool.HalfWall:
             case Tool.Railing:
             case Tool.Fence:
+            case Tool.LowWall:
+            case Tool.FenceGate:
             {
                 // Same tap flow as walls: empty edge -> build, same kind + style -> repaint.
                 var kind = EdgeKindOf(tool).Value;
@@ -1015,6 +1079,45 @@ public class BuildManager : MonoBehaviour
                             FeedbackFX.I.Restyled(bc, grid.cellSize);
                         }
                         else Reject(ruleErr, bc);
+                    }
+                }
+                else
+                {
+                    HideGhost();
+                    if (tapNow) Reject(GridSystem.OutsidePlot, p);
+                }
+                break;
+            }
+            case Tool.Engawa:
+            case Tool.SplitLevel:
+            {
+                // One cell per tap, like balconies: build, repaint with a style, or explain.
+                var kind = PlatformKindOf(tool).Value;
+                if (grid.TryGetCellAt(p, out int qx, out int qz))
+                {
+                    selectedPlatformStyle.TryGetValue(kind, out string style);
+                    string ruleErr = grid.PlatformRuleError(kind, qx, qz, currentLevel);
+                    bool canPlace = ruleErr == null;
+                    bool canPaint = !string.IsNullOrEmpty(style)
+                        && grid.TryGetPlatform(qx, qz, currentLevel, out var existing) && existing.kind == kind;
+                    Vector3 qc = grid.PlatformCenterWorld(kind, qx, qz, currentLevel);
+                    ShowGhost(qc, grid.PlatformGhostScale(kind) * 1.02f, canPlace || canPaint);
+                    if (tapNow)
+                    {
+                        if (canPlace)
+                        {
+                            string label = GridSystem.PlatformLabel(kind);
+                            string money = BudgetError(grid.PlatformPrice(kind), (label.StartsWith("e") ? "an " : "a ") + label,
+                                GridSystem.BillForPlatform(kind));
+                            if (money != null) Reject(money, qc);
+                            else FeedbackFX.I.Placed(grid.PlacePlatform(kind, qx, qz, currentLevel, style), FeedbackFX.Piece.Balcony);
+                        }
+                        else if (canPaint)
+                        {
+                            grid.SetPlatformStyle(qx, qz, currentLevel, style);
+                            FeedbackFX.I.Restyled(qc, grid.cellSize);
+                        }
+                        else Reject(ruleErr, qc);
                     }
                 }
                 else
@@ -1201,6 +1304,19 @@ public class BuildManager : MonoBehaviour
                         eraseLock = EraseKind.Roof;
                     }
                 }
+                else if (Allow(EraseKind.Platform) && grid.TryGetCellAt(p, out int qx, out int qz)
+                         && grid.TryGetPlatform(qx, qz, currentLevel, out var plat))
+                {
+                    // checked before floors: a split level sits on top of its floor tile
+                    Vector3 qc = grid.PlatformCenterWorld(plat.kind, qx, qz, currentLevel);
+                    ShowGhost(qc, grid.PlatformGhostScale(plat.kind) * 1.05f, false);
+                    if (tapNow)
+                    {
+                        FeedbackFX.I.Deleted(qc, grid.cellSize);
+                        grid.RemovePlatform(qx, qz, currentLevel);
+                        eraseLock = EraseKind.Platform;
+                    }
+                }
                 else if (Allow(EraseKind.Balcony) && grid.TryGetCellAt(p, out int bx, out int bz) && grid.HasBalcony(bx, bz, currentLevel))
                 {
                     Vector3 bc = grid.BalconyCenterWorld(bx, bz, currentLevel);
@@ -1279,17 +1395,29 @@ public class BuildManager : MonoBehaviour
         undoCandidate = null;
     }
 
-    // walls, floor tiles, staircases, half-walls, railings, fences, pillars, balcony tiles, roofs, furniture
-    static readonly string[] CountNames =
-        { "wall", "floor tile", "staircase", "half-wall", "railing", "fence", "pillar", "balcony tile", "roof", "furniture piece" };
+    // walls, floor tiles, staircases, pillars, balcony tiles, roofs, furniture, then one slot per EdgeKind
+    static readonly string[] CountNames = BuildCountNames();
+
+    static string[] BuildCountNames()
+    {
+        var names = new System.Collections.Generic.List<string>
+            { "wall", "floor tile", "staircase", "pillar", "balcony tile", "roof", "furniture piece" };
+        foreach (EdgeKind k in System.Enum.GetValues(typeof(EdgeKind))) names.Add(GridSystem.EdgeLabel(k));
+        foreach (PlatformKind k in System.Enum.GetValues(typeof(PlatformKind))) names.Add(GridSystem.PlatformLabel(k));
+        return names.ToArray();
+    }
+
+    const int EdgeCountBase = 7;
+    static readonly int PlatformCountBase = EdgeCountBase + System.Enum.GetValues(typeof(EdgeKind)).Length;
 
     int[] PieceCounts()
     {
         var c = new int[CountNames.Length];
         c[0] = grid.WallCount; c[1] = grid.FloorCount; c[2] = grid.StairCount;
-        foreach (var e in grid.EnumerateEdges()) c[3 + (int)e.kind]++;
-        c[6] = grid.PillarCount; c[7] = grid.BalconyCount; c[8] = grid.RoofCount;
-        foreach (var _ in grid.EnumerateFurniture()) c[9]++;
+        c[3] = grid.PillarCount; c[4] = grid.BalconyCount; c[5] = grid.RoofCount;
+        foreach (var _ in grid.EnumerateFurniture()) c[6]++;
+        foreach (var e in grid.EnumerateEdges()) c[EdgeCountBase + (int)e.kind]++;
+        foreach (var pf in grid.EnumeratePlatforms()) c[PlatformCountBase + (int)pf.kind]++;
         return c;
     }
 
@@ -1308,11 +1436,12 @@ public class BuildManager : MonoBehaviour
         if (parts.Count > 0) return string.Join(", ", parts);
         switch (tool)
         {
-            case Tool.Door: return "Changed door";
-            case Tool.Window: return "Changed window";
-            case Tool.Shoji: return "Changed shoji door";
+            case Tool.Door: case Tool.Window: case Tool.Shoji: case Tool.ArchedDoor: case Tool.Tokonoma:
+                return "Changed " + GridSystem.OpeningLabel(OpeningOf(tool));
             case Tool.Roof: case Tool.FlatRoof: case Tool.GableRoof: return "Changed roof shape";
-            default: return "Restyled " + tool.ToString().ToLowerInvariant();
+            default:
+                var ek = EdgeKindOf(tool);
+                return "Restyled " + (ek.HasValue ? GridSystem.EdgeLabel(ek.Value) : tool.ToString().ToLowerInvariant());
         }
     }
 

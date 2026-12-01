@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Append only: values are stored by name in saves.
-public enum EdgeKind { HalfWall, Railing, Fence }
+public enum EdgeKind { HalfWall, Railing, Fence, LowWall, FenceGate }
 
 /// <summary>
 /// A low piece on a cell edge (half-wall, railing, fence). Same edge

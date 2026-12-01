@@ -817,18 +817,28 @@ public partial class GameUI : MonoBehaviour
         { BuildManager.Tool.Wall, BuildManager.Tool.Wall },
         { BuildManager.Tool.Door, BuildManager.Tool.Door },
         { BuildManager.Tool.Roof, BuildManager.Tool.Roof },
+        { BuildManager.Tool.Balcony, BuildManager.Tool.Balcony },
     };
-    RectTransform wallVariantBar, doorVariantBar, roofVariantBar;
+    RectTransform wallVariantBar, doorVariantBar, roofVariantBar, balconyVariantBar;
     readonly Dictionary<BuildManager.Tool, RectTransform> variantStylePanels = new Dictionary<BuildManager.Tool, RectTransform>();
     readonly List<(BuildManager.Tool tool, Image bg)> variantButtons = new List<(BuildManager.Tool, Image)>();
 
     /// <summary>Which toolbar button a tool lives under.</summary>
-    static BuildManager.Tool ToolbarGroupOf(BuildManager.Tool t) =>
-        t == BuildManager.Tool.HalfWall || t == BuildManager.Tool.Railing || t == BuildManager.Tool.Fence
-            ? BuildManager.Tool.Wall
-        : t == BuildManager.Tool.Shoji ? BuildManager.Tool.Door
-        : t == BuildManager.Tool.FlatRoof || t == BuildManager.Tool.GableRoof ? BuildManager.Tool.Roof
-        : t;
+    static BuildManager.Tool ToolbarGroupOf(BuildManager.Tool t)
+    {
+        if (BuildManager.EdgeKindOf(t).HasValue) return BuildManager.Tool.Wall; // half/low wall, railing, fence, gate
+        switch (t)
+        {
+            case BuildManager.Tool.Shoji:
+            case BuildManager.Tool.ArchedDoor:
+            case BuildManager.Tool.Tokonoma: return BuildManager.Tool.Door;
+            case BuildManager.Tool.FlatRoof:
+            case BuildManager.Tool.GableRoof: return BuildManager.Tool.Roof;
+            case BuildManager.Tool.Engawa:
+            case BuildManager.Tool.SplitLevel: return BuildManager.Tool.Balcony;
+            default: return t;
+        }
+    }
 
     void BuildVariantPanels(Transform root, float toolbarH)
     {
@@ -836,24 +846,42 @@ public partial class GameUI : MonoBehaviour
         variantStylePanels[BuildManager.Tool.HalfWall] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.HalfWall);
         variantStylePanels[BuildManager.Tool.Railing] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.Railing);
         variantStylePanels[BuildManager.Tool.Fence] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.Fence);
+        variantStylePanels[BuildManager.Tool.LowWall] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.LowWall);
+        variantStylePanels[BuildManager.Tool.FenceGate] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.FenceGate);
         variantStylePanels[BuildManager.Tool.Door] = doorStylePanel;
         variantStylePanels[BuildManager.Tool.Shoji] = BuildKindStylePanel(root, toolbarH, WallOpening.Shoji);
+        variantStylePanels[BuildManager.Tool.ArchedDoor] = BuildKindStylePanel(root, toolbarH, WallOpening.ArchedDoor);
+        variantStylePanels[BuildManager.Tool.Tokonoma] = BuildKindStylePanel(root, toolbarH, WallOpening.Tokonoma);
         variantStylePanels[BuildManager.Tool.Window] = windowStylePanel;
         variantStylePanels[BuildManager.Tool.Pillar] = BuildStylePanel(root, toolbarH,
             bm != null && bm.grid != null ? bm.grid.GetPillarStyles() : null, n => bm.SelectPillarStyle(n));
         variantStylePanels[BuildManager.Tool.Balcony] = BuildStylePanel(root, toolbarH,
             bm != null && bm.grid != null ? bm.grid.GetBalconyStyles() : null, n => bm.SelectBalconyStyle(n));
+        foreach (PlatformKind k in System.Enum.GetValues(typeof(PlatformKind)))
+        {
+            var kind = k;
+            variantStylePanels[kind == PlatformKind.Engawa ? BuildManager.Tool.Engawa : BuildManager.Tool.SplitLevel] =
+                BuildStylePanel(root, toolbarH, bm != null && bm.grid != null ? bm.grid.GetPlatformStyles(kind) : null,
+                    n => bm.SelectPlatformStyle(kind, n));
+        }
 
         // the variant row sits just above the swatch row (swatch panel: ih 86 + 16 padding)
         float y = toolbarH + 44f + 102f + 8f;
         wallVariantBar = BuildVariantBar(root, y, new[]
         {
             (BuildManager.Tool.Wall, "Wall"), (BuildManager.Tool.HalfWall, "Half wall"),
-            (BuildManager.Tool.Railing, "Railing"), (BuildManager.Tool.Fence, "Fence"),
+            (BuildManager.Tool.LowWall, "Low wall"), (BuildManager.Tool.Railing, "Railing"),
+            (BuildManager.Tool.Fence, "Fence"), (BuildManager.Tool.FenceGate, "Gate"),
         });
         doorVariantBar = BuildVariantBar(root, y, new[]
         {
             (BuildManager.Tool.Door, "Door"), (BuildManager.Tool.Shoji, "Shoji"),
+            (BuildManager.Tool.ArchedDoor, "Arched"), (BuildManager.Tool.Tokonoma, "Tokonoma"),
+        });
+        balconyVariantBar = BuildVariantBar(root, y, new[]
+        {
+            (BuildManager.Tool.Balcony, "Balcony"), (BuildManager.Tool.Engawa, "Engawa"),
+            (BuildManager.Tool.SplitLevel, "Split level"),
         });
         // roofs have no style swatches, so their row sits right above the toolbar
         roofVariantBar = BuildVariantBar(root, toolbarH + 44f, new[]
@@ -891,6 +919,7 @@ public partial class GameUI : MonoBehaviour
         HidePanel(wallVariantBar);
         HidePanel(doorVariantBar);
         HidePanel(roofVariantBar);
+        HidePanel(balconyVariantBar);
         foreach (var p in variantStylePanels.Values) HidePanel(p);
         HidePanel(wallStylePanel);
         HidePanel(doorStylePanel);
@@ -900,6 +929,7 @@ public partial class GameUI : MonoBehaviour
         if (openGroup == BuildManager.Tool.Wall && wallVariantBar != null) wallVariantBar.gameObject.SetActive(true);
         if (openGroup == BuildManager.Tool.Door && doorVariantBar != null) doorVariantBar.gameObject.SetActive(true);
         if (openGroup == BuildManager.Tool.Roof && roofVariantBar != null) roofVariantBar.gameObject.SetActive(true);
+        if (openGroup == BuildManager.Tool.Balcony && balconyVariantBar != null) balconyVariantBar.gameObject.SetActive(true);
         if (ToolbarGroupOf(bm.tool) == openGroup
             && variantStylePanels.TryGetValue(bm.tool, out var panel) && panel != null)
             panel.gameObject.SetActive(true);

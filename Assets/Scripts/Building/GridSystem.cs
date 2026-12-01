@@ -133,6 +133,7 @@ public partial class GridSystem : MonoBehaviour
         furnRoot = GetOrCreateChild("Furniture");
         InitEdges();
         InitSupports();
+        InitPlatforms();
         LoadCatalog();
         LoadFloorStyles();
         LoadWallKindStyles();
@@ -299,6 +300,7 @@ public partial class GridSystem : MonoBehaviour
         }
         RevealEdges(level, visible, lift);
         RevealSupports(level, visible, lift);
+        RevealPlatforms(level, visible, lift);
         foreach (var fp in furniture)
         {
             if (fp.level != level) continue;
@@ -323,6 +325,7 @@ public partial class GridSystem : MonoBehaviour
         foreach (var f in furniture) f.gameObject.SetActive(f.level <= level);
         SetEdgesVisibleUpToLevel(level);
         SetSupportsVisibleUpToLevel(level);
+        SetPlatformsVisibleUpToLevel(level);
     }
 
     // Runtime dictionaries are lost on domain reload; recover them from the saved
@@ -417,6 +420,7 @@ public partial class GridSystem : MonoBehaviour
 
         ReindexEdgesFromChildren(); // after walls: an edge holds a wall or a low edge, never both
         ReindexSupportsFromChildren();
+        ReindexPlatformsFromChildren();
 
         // Roofs are re-derived from walls, so this must run after the wall loop above.
         var roofChildren = new List<Transform>();
@@ -538,11 +542,38 @@ public partial class GridSystem : MonoBehaviour
     // WindowStyles = window wall models. Each SurfaceStyle asset = one look.
 
     static string KindFolder(WallOpening kind) =>
-        kind == WallOpening.Door ? "DoorStyles" : kind == WallOpening.Window ? "WindowStyles"
-        : kind == WallOpening.Shoji ? "ShojiStyles" : "WallStyles";
+        kind == WallOpening.None ? "WallStyles" : kind + "Styles"; // DoorStyles, ShojiStyles, ArchedDoorStyles...
 
-    /// <summary>Openings people walk through (doors and sliding shoji).</summary>
-    public static bool IsDoorLike(WallOpening o) => o == WallOpening.Door || o == WallOpening.Shoji;
+    /// <summary>Openings people walk through (doors, sliding shoji, arched doors).</summary>
+    public static bool IsDoorLike(WallOpening o) =>
+        o == WallOpening.Door || o == WallOpening.Shoji || o == WallOpening.ArchedDoor;
+
+    /// <summary>Extra price of a wall feature on top of the wall itself.</summary>
+    public int OpeningPrice(WallOpening o)
+    {
+        switch (o)
+        {
+            case WallOpening.Door: return doorPrice;
+            case WallOpening.Window: return windowPrice;
+            case WallOpening.Shoji: return shojiPrice;
+            case WallOpening.ArchedDoor: return archedDoorPrice;
+            case WallOpening.Tokonoma: return tokonomaPrice;
+            default: return 0;
+        }
+    }
+
+    /// <summary>Player-facing name of a wall feature.</summary>
+    public static string OpeningLabel(WallOpening o)
+    {
+        switch (o)
+        {
+            case WallOpening.None: return "wall";
+            case WallOpening.Shoji: return "shoji door";
+            case WallOpening.ArchedDoor: return "arched door";
+            case WallOpening.Tokonoma: return "tokonoma alcove";
+            default: return o.ToString().ToLowerInvariant();
+        }
+    }
 
     void LoadWallKindStyles()
     {
@@ -577,9 +608,9 @@ public partial class GridSystem : MonoBehaviour
     public string DefaultWallKindStyleName(WallOpening kind)
     {
         LoadWallKindStyles();
-        string preferred = kind == WallOpening.Door ? "Wood"
+        string preferred = kind == WallOpening.Door || kind == WallOpening.ArchedDoor ? "Wood"
             : kind == WallOpening.Window ? "Standard"
-            : kind == WallOpening.Shoji ? "Hinoki"
+            : kind == WallOpening.Shoji || kind == WallOpening.Tokonoma ? "Hinoki"
             : "White";
         var hit = FindWallKindStyle(kind, preferred);
         if (hit != null) return hit.name;
@@ -1055,13 +1086,11 @@ public partial class GridSystem : MonoBehaviour
         int total = 0;
         foreach (var w in walls.Values)
         {
-            total += wallPrice;
-            if (w.opening == WallOpening.Door) total += doorPrice;
-            else if (w.opening == WallOpening.Window) total += windowPrice;
-            else if (w.opening == WallOpening.Shoji) total += shojiPrice;
+            total += wallPrice + OpeningPrice(w.opening);
         }
         total += EdgesCost();
         total += SupportsCost();
+        total += PlatformsCost();
         total += floors.Count * floorPrice;
         total += StairCount * stairPrice;
         total += roofs.Count * roofPricePerCell; // one entry per covered cell
@@ -1320,6 +1349,7 @@ public partial class GridSystem : MonoBehaviour
         furniture.Clear();
         ClearEdges();
         ClearSupports();
+        ClearPlatforms();
     }
 
     // ---- Wall geometry ----
@@ -1615,8 +1645,65 @@ public partial class GridSystem : MonoBehaviour
                         panelW, panelH, T * 0.22f, accentM);
                 break;
             }
+
+            case WallOpening.ArchedDoor:
+            {
+                // Straight jambs up to the springing line, then a semicircular head.
+                // The wall above the curve and the door leaf are cut into thin vertical
+                // slices that follow the arch. The leaf is walk-through, like the shoji.
+                float doorW = cellSize * 0.85f, r = doorW * 0.5f;
+                float spring = Mathf.Min(doorHeight - 0.25f, H - r - 0.1f); // keep the crown under the wall top
+                float sideW = (L - doorW) * 0.5f;
+                Cube("JambL", new Vector3(-(doorW + sideW) * 0.5f, 0f, 0f), new Vector3(sideW, H, T), wallM);
+                Cube("JambR", new Vector3((doorW + sideW) * 0.5f, 0f, 0f), new Vector3(sideW, H, T), wallM);
+                const int slices = 10;
+                float sw = doorW / slices;
+                for (int i = 0; i < slices; i++)
+                {
+                    float x = -r + sw * (i + 0.5f);
+                    float archTop = spring + Mathf.Sqrt(Mathf.Max(0f, r * r - x * x)); // absolute height
+                    Cube("ArchFill", new Vector3(x, (archTop + H) * 0.5f - H * 0.5f, 0f), new Vector3(sw + 0.002f, H - archTop, T), wallM);
+                    var leaf = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    leaf.name = "Leaf";
+                    Kill(leaf.GetComponent<Collider>());
+                    leaf.transform.SetParent(piece.transform, false);
+                    float lh = archTop - 0.03f;
+                    leaf.transform.localPosition = new Vector3(x, lh * 0.5f - H * 0.5f, 0f);
+                    leaf.transform.localScale = new Vector3(sw * 0.98f, lh, T * 0.4f);
+                    leaf.GetComponent<MeshRenderer>().sharedMaterial = accentM;
+                }
+                Cube("Knob", new Vector3(r * 0.6f, 1.0f - H * 0.5f, T * 0.3f), new Vector3(0.05f, 0.05f, 0.05f), frameMaterial);
+                break;
+            }
+
+            case WallOpening.Tokonoma:
+            {
+                // A solid wall with a recessed display alcove on the room side (the
+                // side that has a floor tile): raised wooden dais, corner post
+                // (tokobashira), lintel + soffit, a hanging scroll and a small vase.
+                float s = RoomSideSign(piece); // +1 = local +Z
+                float w = cellSize * 0.9f, d = 0.45f, face = T * 0.5f;
+                float baseY = -H * 0.5f;
+                Cube("Wall", Vector3.zero, new Vector3(L, H, T), wallM);
+                Cube("Dais", new Vector3(0f, baseY + 0.075f, s * (face + d * 0.5f)), new Vector3(w, 0.15f, d), accentM);
+                Cube("Post", new Vector3(w * 0.5f, 0f, s * (face + d)), new Vector3(0.09f, H, 0.09f), accentM);
+                Cube("SidePanel", new Vector3(-w * 0.5f, 0f, s * (face + d * 0.5f)), new Vector3(0.05f, H, d), wallM);
+                Cube("Lintel", new Vector3(0f, baseY + 1.95f, s * (face + d)), new Vector3(w, 0.06f, 0.06f), accentM);
+                Cube("Soffit", new Vector3(0f, (1.98f + H) * 0.5f + baseY, s * (face + d)), new Vector3(w, H - 1.98f, 0.04f), wallM);
+                if (paperMaterial == null) paperMaterial = CreateTransparentMaterial(new Color(0.97f, 0.95f, 0.88f, 0.8f));
+                Cube("Scroll", new Vector3(0f, baseY + 1.2f, s * (face + 0.008f)), new Vector3(0.32f, 0.95f, 0.012f), paperMaterial);
+                Cube("Ink", new Vector3(0f, baseY + 1.3f, s * (face + 0.016f)), new Vector3(0.03f, 0.5f, 0.004f), frameMaterial);
+                Cube("RollerTop", new Vector3(0f, baseY + 1.68f, s * (face + 0.015f)), new Vector3(0.38f, 0.025f, 0.025f), frameMaterial);
+                Cube("RollerBottom", new Vector3(0f, baseY + 0.72f, s * (face + 0.015f)), new Vector3(0.38f, 0.025f, 0.025f), frameMaterial);
+                Cube("Vase", new Vector3(0.22f, baseY + 0.15f + 0.09f, s * (face + d * 0.5f)), new Vector3(0.09f, 0.18f, 0.09f), frameMaterial);
+                break;
+            }
         }
     }
+
+    /// <summary>Which side of a wall is the room: +1 when the cell on its local +Z
+    /// side has a floor tile (rotation maps local +Z onto cell (x, z) for both dirs).</summary>
+    float RoomSideSign(WallPiece p) => HasFloor(p.x, p.z, p.level) ? 1f : -1f;
 
     [System.NonSerialized] Material paperMaterial;
 

@@ -71,7 +71,7 @@ public class StructureHighlights : MonoBehaviour
 
     int PieceCount() =>
         grid.WallCount + grid.FloorCount + grid.StairCount + grid.EdgeCount
-        + grid.PillarCount + grid.BalconyCount + grid.RoofCount;
+        + grid.PillarCount + grid.BalconyCount + grid.RoofCount + grid.PlatformCount;
 
     void Poll()
     {
@@ -196,6 +196,7 @@ public class StructureHighlights : MonoBehaviour
         foreach (var s in grid.EnumerateStairs()) if (s.level > 0) Check(s);
         foreach (var p in grid.EnumeratePillars()) if (p.level > 0) Check(p);
         foreach (var b in grid.EnumerateBalconies()) Check(b);
+        foreach (var pf in grid.EnumeratePlatforms()) Check(pf);
         return list;
     }
 

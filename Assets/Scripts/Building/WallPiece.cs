@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Append only: values are stored by name in saves and by index in scenes.
-public enum WallOpening { None, Door, Window, Shoji }
+public enum WallOpening { None, Door, Window, Shoji, ArchedDoor, Tokonoma }
 
 /// <summary>
 /// Per-wall data riding on the wall GameObject. Edge occupancy stays binary in

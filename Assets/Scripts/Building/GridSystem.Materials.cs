@@ -48,17 +48,28 @@ public partial class GridSystem
             case WallOpening.Door: return wall + new MaterialBill(2, 0, 0, 0);
             case WallOpening.Window: return wall + new MaterialBill(1, 0, 2, 0);
             case WallOpening.Shoji: return wall + new MaterialBill(3, 0, 0, 0);
+            case WallOpening.ArchedDoor: return wall + new MaterialBill(2, 1, 0, 0);
+            case WallOpening.Tokonoma: return wall + new MaterialBill(4, 0, 0, 0);
             default: return wall;
         }
     }
 
-    public static MaterialBill BillForEdge(EdgeKind k) =>
-        k == EdgeKind.HalfWall ? new MaterialBill(0, 2, 0, 0) : new MaterialBill(1, 0, 0, 0);
+    public static MaterialBill BillForEdge(EdgeKind k)
+    {
+        switch (k)
+        {
+            case EdgeKind.HalfWall: return new MaterialBill(0, 2, 0, 0);
+            case EdgeKind.LowWall: return new MaterialBill(0, 1, 0, 0);
+            case EdgeKind.FenceGate: return new MaterialBill(2, 0, 0, 0);
+            default: return new MaterialBill(1, 0, 0, 0); // railing, fence
+        }
+    }
 
     public static MaterialBill BillForFloor() => new MaterialBill(1, 0, 0, 0);
     public static MaterialBill BillForStair() => new MaterialBill(6, 0, 0, 0);
     public static MaterialBill BillForPillar() => new MaterialBill(2, 0, 0, 0);
     public static MaterialBill BillForBalcony() => new MaterialBill(2, 0, 0, 0);
+    public static MaterialBill BillForPlatform(PlatformKind k) => new MaterialBill(2, 0, 0, 0); // both timber decks
 
     /// <summary>Per covered cell: tiles on pitched roofs, a plaster slab on flat ones.</summary>
     public static MaterialBill BillForRoofCell(RoofShape shape) =>
@@ -77,6 +88,7 @@ public partial class GridSystem
         total += BillForStair() * StairCount;
         total += BillForPillar() * pillars.Count;
         total += BillForBalcony() * balconies.Count;
+        foreach (var p in platforms.Values) total += BillForPlatform(p.kind);
         foreach (var r in roofs.Values) total += BillForRoofCell(r.shape); // one entry per covered cell
         return total;
     }
