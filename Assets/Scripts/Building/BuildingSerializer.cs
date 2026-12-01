@@ -21,6 +21,7 @@ public class BuildingData
     public List<FloorEntry> floors = new List<FloorEntry>();
     public List<StairEntry> stairs = new List<StairEntry>();
     public List<int> roofLevels = new List<int>();
+    public List<string> roofShapes = new List<string>(); // parallel to roofLevels; absent in older saves
     public List<FurnEntry> furniture = new List<FurnEntry>();
     public List<EdgeEntry> edges = new List<EdgeEntry>(); // absent in older saves -> empty
     public List<PillarEntry> pillars = new List<PillarEntry>();
@@ -54,8 +55,11 @@ public static class BuildingSerializer
             d.floors.Add(new FloorEntry { x = f.x, z = f.z, level = f.level, style = f.styleName });
         foreach (var s in grid.EnumerateStairs())
             d.stairs.Add(new StairEntry { x = s.x, z = s.z, rot = s.rot, level = s.level });
-        foreach (var lv in grid.EnumerateRoofLevels())
-            d.roofLevels.Add(lv);
+        foreach (var r in grid.EnumerateRoofs())
+        {
+            d.roofLevels.Add(r.level);
+            d.roofShapes.Add(r.shape.ToString()); // parallel to roofLevels
+        }
         foreach (var f in grid.EnumerateFurniture())
             d.furniture.Add(new FurnEntry { item = f.itemName, sx = f.sx, sz = f.sz, rot = f.rot, level = f.level });
         foreach (var e in grid.EnumerateEdges())
@@ -89,8 +93,12 @@ public static class BuildingSerializer
         // cutOpening false: the saved floor list already reflects any stairwell cuts
         foreach (var s in data.stairs)
             grid.PlaceStair(s.x, s.z, s.rot, s.level, false);
-        foreach (var lv in data.roofLevels)
-            grid.PlaceAutoRoof(lv);
+        for (int i = 0; i < data.roofLevels.Count; i++)
+        {
+            var shape = RoofShape.Hip; // older saves: every roof was a hip roof
+            if (data.roofShapes != null && i < data.roofShapes.Count) Enum.TryParse(data.roofShapes[i], true, out shape);
+            grid.PlaceAutoRoof(data.roofLevels[i], shape);
+        }
         foreach (var f in data.furniture)
             grid.PlaceFurniture(grid.FindItem(f.item), f.sx, f.sz, f.rot, f.level);
     }

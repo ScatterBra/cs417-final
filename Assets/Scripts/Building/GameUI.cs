@@ -120,11 +120,10 @@ public class GameUI : MonoBehaviour
                 else SetFloorStylesVisible(false);
                 // per-kind style panels: wall / door / window each has its own catalog;
                 // the Wall and Door groups also show a variant row above it
-                if (entry.tool == BuildManager.Tool.Wall) bm.SetTool(lastWallVariant);
-                if (entry.tool == BuildManager.Tool.Door) bm.SetTool(lastDoorVariant);
+                if (lastVariant.TryGetValue(entry.tool, out var remembered)) bm.SetTool(remembered);
                 bool isGroup = entry.tool == BuildManager.Tool.Wall || entry.tool == BuildManager.Tool.Door
                                || entry.tool == BuildManager.Tool.Window || entry.tool == BuildManager.Tool.Pillar
-                               || entry.tool == BuildManager.Tool.Balcony;
+                               || entry.tool == BuildManager.Tool.Balcony || entry.tool == BuildManager.Tool.Roof;
                 openGroup = isGroup && openGroup != entry.tool ? entry.tool : (BuildManager.Tool?)null;
                 ApplyGroupPanels();
             };
@@ -798,9 +797,14 @@ public class GameUI : MonoBehaviour
     // ---- Wall / Door groups: variant row + per-variant style swatches ----------
 
     BuildManager.Tool? openGroup;   // toolbar group whose panels are open (Wall / Door / Window)
-    BuildManager.Tool lastWallVariant = BuildManager.Tool.Wall;
-    BuildManager.Tool lastDoorVariant = BuildManager.Tool.Door;
-    RectTransform wallVariantBar, doorVariantBar;
+    // per toolbar group: the variant its button re-selects (last one picked)
+    readonly Dictionary<BuildManager.Tool, BuildManager.Tool> lastVariant = new Dictionary<BuildManager.Tool, BuildManager.Tool>
+    {
+        { BuildManager.Tool.Wall, BuildManager.Tool.Wall },
+        { BuildManager.Tool.Door, BuildManager.Tool.Door },
+        { BuildManager.Tool.Roof, BuildManager.Tool.Roof },
+    };
+    RectTransform wallVariantBar, doorVariantBar, roofVariantBar;
     readonly Dictionary<BuildManager.Tool, RectTransform> variantStylePanels = new Dictionary<BuildManager.Tool, RectTransform>();
     readonly List<(BuildManager.Tool tool, Image bg)> variantButtons = new List<(BuildManager.Tool, Image)>();
 
@@ -809,6 +813,7 @@ public class GameUI : MonoBehaviour
         t == BuildManager.Tool.HalfWall || t == BuildManager.Tool.Railing || t == BuildManager.Tool.Fence
             ? BuildManager.Tool.Wall
         : t == BuildManager.Tool.Shoji ? BuildManager.Tool.Door
+        : t == BuildManager.Tool.FlatRoof || t == BuildManager.Tool.GableRoof ? BuildManager.Tool.Roof
         : t;
 
     void BuildVariantPanels(Transform root, float toolbarH)
@@ -836,6 +841,11 @@ public class GameUI : MonoBehaviour
         {
             (BuildManager.Tool.Door, "Door"), (BuildManager.Tool.Shoji, "Shoji"),
         });
+        // roofs have no style swatches, so their row sits right above the toolbar
+        roofVariantBar = BuildVariantBar(root, toolbarH + 44f, new[]
+        {
+            (BuildManager.Tool.Roof, "Hip"), (BuildManager.Tool.FlatRoof, "Flat"), (BuildManager.Tool.GableRoof, "Gable"),
+        });
     }
 
     RectTransform BuildVariantBar(Transform root, float y, (BuildManager.Tool tool, string label)[] items)
@@ -850,8 +860,7 @@ public class GameUI : MonoBehaviour
             var btn = MakeButton(bar, item.label, new Vector2(x, 0f), new Vector2(w, h), () =>
             {
                 bm.SetTool(item.tool);
-                if (ToolbarGroupOf(item.tool) == BuildManager.Tool.Wall) lastWallVariant = item.tool;
-                else lastDoorVariant = item.tool;
+                lastVariant[ToolbarGroupOf(item.tool)] = item.tool;
                 ApplyGroupPanels();
             });
             btn.GetComponentInChildren<TMP_Text>().fontSize = 20;
@@ -867,6 +876,7 @@ public class GameUI : MonoBehaviour
     {
         HidePanel(wallVariantBar);
         HidePanel(doorVariantBar);
+        HidePanel(roofVariantBar);
         foreach (var p in variantStylePanels.Values) HidePanel(p);
         HidePanel(wallStylePanel);
         HidePanel(doorStylePanel);
@@ -875,6 +885,7 @@ public class GameUI : MonoBehaviour
 
         if (openGroup == BuildManager.Tool.Wall && wallVariantBar != null) wallVariantBar.gameObject.SetActive(true);
         if (openGroup == BuildManager.Tool.Door && doorVariantBar != null) doorVariantBar.gameObject.SetActive(true);
+        if (openGroup == BuildManager.Tool.Roof && roofVariantBar != null) roofVariantBar.gameObject.SetActive(true);
         if (ToolbarGroupOf(bm.tool) == openGroup
             && variantStylePanels.TryGetValue(bm.tool, out var panel) && panel != null)
             panel.gameObject.SetActive(true);

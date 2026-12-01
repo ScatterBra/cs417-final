@@ -14,7 +14,10 @@ public class BuildManager : MonoBehaviour
 {
     // Append only (scene-serialized by index). HalfWall/Railing/Fence/Shoji are
     // variants shown under the Wall and Door toolbar groups.
-    public enum Tool { Wall, Floor, Erase, Door, Window, Stair, Roof, Furniture, HalfWall, Railing, Fence, Shoji, Pillar, Balcony }
+    public enum Tool { Wall, Floor, Erase, Door, Window, Stair, Roof, Furniture, HalfWall, Railing, Fence, Shoji, Pillar, Balcony, FlatRoof, GableRoof }
+
+    static RoofShape RoofShapeOf(Tool t) =>
+        t == Tool.FlatRoof ? RoofShape.Flat : t == Tool.GableRoof ? RoofShape.Gable : RoofShape.Hip;
 
     /// <summary>Low-edge kind for the edge tools, null for every other tool.</summary>
     public static EdgeKind? EdgeKindOf(Tool t) =>
@@ -638,7 +641,7 @@ public class BuildManager : MonoBehaviour
         if (tool != Tool.Erase) eraseLock = EraseKind.None;
         if (tool != Tool.Furniture) hasPendingFurn = false;
         if (tool != Tool.Stair) { hasPendingStair = false; HideStairGhost(); }
-        if (tool != Tool.Roof) HideRoofGhost();
+        if (tool != Tool.Roof && tool != Tool.FlatRoof && tool != Tool.GableRoof) HideRoofGhost();
 
         float planeY = grid.transform.position.y + grid.LevelBaseY(currentLevel);
         var plane = new Plane(Vector3.up, new Vector3(0f, planeY, 0f));
@@ -957,6 +960,8 @@ public class BuildManager : MonoBehaviour
                 break;
             }
             case Tool.Roof:
+            case Tool.FlatRoof:
+            case Tool.GableRoof:
             {
                 // One-click auto roof: the footprint is detected from the storey-below
                 // walls; the ghost is a flat green plane over it.
@@ -991,7 +996,8 @@ public class BuildManager : MonoBehaviour
                     if (money != null) Reject(money, p);
                     else
                     {
-                        var roof = grid.PlaceAutoRoof(currentLevel);
+                        // re-tapping a roofed level with another shape swaps the shape
+                        var roof = grid.PlaceAutoRoof(currentLevel, RoofShapeOf(tool));
                         if (roof != null) FeedbackFX.I.Placed(roof, FeedbackFX.Piece.Roof);
                         else Reject(grid.RoofRuleError(currentLevel), p);
                     }

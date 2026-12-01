@@ -58,6 +58,12 @@ public class MissionManager : MonoBehaviour
                 difficulty = s.difficulty;
                 passedCurrent = s.passedCurrent;
                 if (s.hasBrief) Current = s.brief;
+                // first jobs saved before the budget raise get the current first-job budget
+                if (Current != null && difficulty == 0 && Current.budget < BriefGenerator.FirstJobBudget)
+                {
+                    Current.budget = BriefGenerator.FirstJobBudget;
+                    Persist();
+                }
             }
         }
         if (Current == null) NewBrief();

@@ -23,6 +23,9 @@ public class Brief
 /// scales rooms/levels and tightens budget.</summary>
 public static class BriefGenerator
 {
+    /// <summary>Budget of the first story job (difficulty 0).</summary>
+    public const int FirstJobBudget = 100000;
+
     static readonly string[] Personas =
     {
         "The Newlywed Couple", "The Cat-Loving Illustrator", "The Retired Teachers",
@@ -82,7 +85,9 @@ public static class BriefGenerator
 
         int roomsTotal = 0;
         foreach (var r in b.requiredRooms) roomsTotal += r.count;
-        b.budget = 26000 + roomsTotal * 9000 + b.maxLevels * 6000 + rng.Next(0, 6000);
+        b.budget = d == 0
+            ? FirstJobBudget // the first job is generous so new players can experiment
+            : 26000 + roomsTotal * 9000 + b.maxLevels * 6000 + rng.Next(0, 6000);
 
         int specials = Mathf.Min(1 + d / 2 + (d == 3 ? 1 : 0), 3);
         var pool = new List<string>(SpecialPool);

@@ -1179,8 +1179,8 @@ public partial class GridSystem : MonoBehaviour
 
     public bool CanPlaceAutoRoof(int level) => ComputeRoofableCells(level).Count > 0;
 
-    /// <summary>Generate (or regenerate) the single auto hip roof for a level.</summary>
-    public RoofPiece PlaceAutoRoof(int level)
+    /// <summary>Generate (or regenerate, e.g. with another shape) the single auto roof for a level.</summary>
+    public RoofPiece PlaceAutoRoof(int level, RoofShape shape = RoofShape.Hip)
     {
         EnsureInit();
         if (!CanPlaceAutoRoof(level)) return null;
@@ -1192,6 +1192,7 @@ public partial class GridSystem : MonoBehaviour
         go.transform.SetParent(roofRoot, false);
         var piece = go.AddComponent<RoofPiece>();
         piece.level = level;
+        piece.shape = shape;
         if (!RebuildRoofGeometry(piece)) return null; // empty footprint
         return piece;
     }
@@ -1285,10 +1286,16 @@ public partial class GridSystem : MonoBehaviour
 
     public IEnumerable<int> EnumerateRoofLevels()
     {
+        foreach (var r in EnumerateRoofs()) yield return r.level;
+    }
+
+    /// <summary>Each roof once (the dictionary holds one entry per covered cell).</summary>
+    public IEnumerable<RoofPiece> EnumerateRoofs()
+    {
         EnsureInit();
-        var seen = new HashSet<int>();
+        var seen = new HashSet<RoofPiece>();
         foreach (var p in roofs.Values)
-            if (seen.Add(p.level)) yield return p.level;
+            if (seen.Add(p)) yield return p;
     }
 
     /// <summary>Wipe every placed piece (used when applying a save).</summary>
@@ -1356,7 +1363,12 @@ public partial class GridSystem : MonoBehaviour
         foreach (Transform c in t) old.Add(c.gameObject);
         foreach (var c in old) Kill(c);
 
-        BuildHipRoofMesh(t, cells, roofMaterial);
+        switch (piece.shape)
+        {
+            case RoofShape.Flat: BuildFlatRoof(t, cells); break;
+            case RoofShape.Gable: BuildGableRoofMesh(t, cells, roofMaterial); break;
+            default: BuildHipRoofMesh(t, cells, roofMaterial); break;
+        }
         foreach (var c in cells)
             roofs[CellKey(c.x, c.y, piece.level)] = piece;
         return true;
