@@ -117,6 +117,7 @@ public class WalkController : MonoBehaviour
 
     void Update()
     {
+        if (GameUI.StudioOpen) return;
         if (bm != null && !bm.SessionStarted) return; // main menu is up
         var kb = Keyboard.current;
         if (kb != null && kb.fKey.wasPressedThisFrame) Toggle();

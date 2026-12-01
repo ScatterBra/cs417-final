@@ -37,7 +37,7 @@ public partial class GameUI
     void UpdateSupplies(bool menuOpen)
     {
         if (suppliesText == null) return;
-        var b = mission != null && mission.StoryActive ? mission.Current : null;
+        var b = mission != null && mission.HasBrief ? mission.Current : null;
         bool covered = (inspectPanel != null && inspectPanel.gameObject.activeSelf)
                        || (clientBrief != null && clientBrief.Visible)
                        || HistoryOpen;

@@ -9,6 +9,8 @@ public class CheckResult
     public string item;
     public bool pass;
     public string detail;
+    public bool required;
+    public string progress;
     public int points;
     public int maxPoints;
 }
@@ -37,7 +39,27 @@ public static class RuleChecker
 
         // budget (20)
         int cost = grid.ComputeTotalCost();
-        Add($"Stay within ${brief.budget:N0}", cost <= brief.budget, $"spent ${cost:N0}", 20);
+        Add($"Keep part of the ${brief.budget:N0} budget", cost < brief.budget, $"${brief.budget - cost:N0} left", 20);
+        results[results.Count - 1].required = true;
+
+        FurnitureStats total = default;
+        foreach (var piece in grid.EnumerateFurniture())
+        {
+            var item = grid.FindItem(piece.itemName);
+            if (item != null) total += item.stats;
+        }
+        void Goal(string label, int have, int target)
+        {
+            if (target <= 0) return;
+            string progress = $"{have}/{target}";
+            results.Add(new CheckResult { item = label + " (required)", required = true, pass = have >= target,
+                detail = progress, progress = progress });
+        }
+        var goals = brief.furnitureGoals;
+        Goal("Comfort", total.comfort, goals.comfort);
+        Goal("Utility", total.utility, goals.utility);
+        Goal("Design", total.design, goals.design);
+        Goal("Trendiness", total.trendiness, goals.trendiness);
 
         // storeys (10)
         int used = 0;
@@ -45,6 +67,8 @@ public static class RuleChecker
             if (grid.LevelHasContent(l)) used = l + 1;
         Add(brief.maxLevels == 1 ? "A single storey" : $"At most {brief.maxLevels} floors",
             used >= 1 && used <= brief.maxLevels, used == 0 ? "nothing built yet" : $"using {used}", 10);
+
+        results[results.Count - 1].required = brief.requireLayout;
 
         // rooms (30, split across requirements)
         int reqCount = Mathf.Max(1, brief.requiredRooms.Count);
@@ -54,6 +78,7 @@ public static class RuleChecker
             int pts = 30 / reqCount + (i == 0 ? 30 % reqCount : 0);
             int have = allRooms.Count(r => r.inferredType == req.type);
             Add($"{req.count} {BriefGenerator.TypeName(req.type)}{(req.count > 1 ? "s" : "")}", have >= req.count, $"found {have}", pts);
+            results[results.Count - 1].required = brief.requireLayout;
         }
 
         // lighting (20, split)
