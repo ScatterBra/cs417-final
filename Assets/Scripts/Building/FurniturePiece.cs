@@ -5,6 +5,8 @@ using UnityEngine;
 /// footprint in quarter-cell sub-grid units; rot 0..3 with forward = +Z
 /// rotated by 90° * rot.
 /// </summary>
+public enum FurnitureFinish { Original, Amber, Teal }
+
 public class FurniturePiece : MonoBehaviour
 {
     public string itemName;
@@ -12,4 +14,5 @@ public class FurniturePiece : MonoBehaviour
     public int sz;
     public int rot;
     public int level;
+    public FurnitureFinish finish;
 }

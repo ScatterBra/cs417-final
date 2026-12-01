@@ -27,7 +27,7 @@ public class BuildingData
 [Serializable] public class WallEntry { public int x, z, dir, level; public string opening; public string styleName; }
 [Serializable] public class FloorEntry { public int x, z, level; public string style; }
 [Serializable] public class StairEntry { public int x, z, rot, level; }
-[Serializable] public class FurnEntry { public string item; public int sx, sz, rot, level; }
+[Serializable] public class FurnEntry { public FurnitureFinish finish; public string item; public int sx, sz, rot, level; }
 
 /// <summary>Capture/apply the plot state as JSON; save/load it on disk.</summary>
 public static class BuildingSerializer
@@ -51,7 +51,7 @@ public static class BuildingSerializer
         foreach (var lv in grid.EnumerateRoofLevels())
             d.roofLevels.Add(lv);
         foreach (var f in grid.EnumerateFurniture())
-            d.furniture.Add(new FurnEntry { item = f.itemName, sx = f.sx, sz = f.sz, rot = f.rot, level = f.level });
+            d.furniture.Add(new FurnEntry { finish = f.finish, item = f.itemName, sx = f.sx, sz = f.sz, rot = f.rot, level = f.level });
         return d;
     }
 
@@ -72,7 +72,7 @@ public static class BuildingSerializer
         foreach (var lv in data.roofLevels)
             grid.PlaceAutoRoof(lv);
         foreach (var f in data.furniture)
-            grid.PlaceFurniture(grid.FindItem(f.item), f.sx, f.sz, f.rot, f.level);
+            grid.PlaceFurniture(grid.FindItem(f.item), f.sx, f.sz, f.rot, f.level, f.finish);
     }
 
     public static string ToJson(GridSystem grid) => JsonUtility.ToJson(Capture(grid), true);

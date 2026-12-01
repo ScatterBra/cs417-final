@@ -25,7 +25,7 @@ using UnityEngine.XR.Management;
 /// Controls — right trigger: build (same as a click/tap) · right grip: cancel ·
 /// A: rotate · B: confirm · left menu: switch build / walk.
 /// Tabletop only — left stick: pan · right stick ←/→: orbit 90° · right stick ↑/↓: zoom ·
-/// X / Y: level down / up · right stick click: recenter.
+/// X / Y: level down / up · right stick click: recenter · left stick click: furniture catalog.
 /// </summary>
 public class VRModeManager : MonoBehaviour
 {
@@ -71,7 +71,7 @@ public class VRModeManager : MonoBehaviour
     float pivotLevelY;
     bool orbitLatched;
 
-    InputAction trigger, grip, leftStick, rightStick, rightStickClick, btnA, btnB, btnX, btnY, menu;
+    InputAction trigger, grip, leftStick, rightStick, rightStickClick, catalogToggle, btnA, btnB, btnX, btnY, menu;
 
     // ---------------------------------------------------------------- bootstrap
 
@@ -133,6 +133,7 @@ public class VRModeManager : MonoBehaviour
         btnY = Button("<XRController>{LeftHand}/{SecondaryButton}");
         menu = Button("<XRController>{LeftHand}/{MenuButton}");
         rightStickClick = Button("<XRController>{RightHand}/{Primary2DAxisClick}");
+        catalogToggle = Button("<XRController>{LeftHand}/{Primary2DAxisClick}");
         leftStick = new InputAction(type: InputActionType.Value, binding: "<XRController>{LeftHand}/{Primary2DAxis}", expectedControlType: "Vector2");
         rightStick = new InputAction(type: InputActionType.Value, binding: "<XRController>{RightHand}/{Primary2DAxis}", expectedControlType: "Vector2");
         leftStick.Enable();
@@ -163,7 +164,7 @@ public class VRModeManager : MonoBehaviour
 
     void OnDestroy()
     {
-        foreach (var a in new[] { trigger, grip, leftStick, rightStick, rightStickClick, btnA, btnB, btnX, btnY, menu })
+        foreach (var a in new[] { trigger, grip, leftStick, rightStick, rightStickClick, catalogToggle, btnA, btnB, btnX, btnY, menu })
             a?.Dispose();
         if (Instance == this) Instance = null;
     }
@@ -240,6 +241,8 @@ public class VRModeManager : MonoBehaviour
 
         if (bm != null && bm.SessionStarted)
         {
+            if (catalogToggle.WasPressedThisFrame() && GameUI.Instance != null)
+                GameUI.Instance.ToggleCatalog(true);
             if (btnA.WasPressedThisFrame()) bm.RotatePlacement();
             if (btnB.WasPressedThisFrame()) bm.ConfirmPlacement();
             if (grip.WasPressedThisFrame() && bm.ShowPlacementControls) bm.CancelPlacement();

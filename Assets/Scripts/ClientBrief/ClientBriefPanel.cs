@@ -67,6 +67,11 @@ public class ClientBriefPanel : MonoBehaviour
     TextMeshProUGUI counterLabel;
     RectTransform barFill;
     RectTransform panel;
+    TextMeshProUGUI tagLabel, titleLabel;
+    RectTransform nextClientButton;
+    RectTransform briefTab;
+    TMP_Text briefTabLabel;
+    bool editingOverlay, briefExpanded, inSession, normallyCollapsed;
     int clientIndex;
     bool built;
 
@@ -79,6 +84,10 @@ public class ClientBriefPanel : MonoBehaviour
     public int TotalCount => CurrentRequirements.Count;
 
     void Awake() => Build();
+
+    // XR interactors finish registering their shared input module when the scene loads.
+    // Supply a desktop fallback after that registration, before the first input update.
+    void Start() => EnsureEventSystem();
 
     /// <summary>Creates the Canvas UI under this object (idempotent).</summary>
     public void Build()
@@ -96,8 +105,49 @@ public class ClientBriefPanel : MonoBehaviour
         scaler.referenceResolution = new Vector2(1280, 720);
         canvasGo.AddComponent<GraphicRaycaster>();
 
-        EnsureEventSystem();
+        BuildCompactTab();
         BuildPanel();
+    }
+
+    void BuildCompactTab()
+    {
+        briefTab = NewUI("ClientBriefTab", Canvas.transform);
+        briefTab.anchorMin = briefTab.anchorMax = briefTab.pivot = Vector2.one;
+        briefTab.anchoredPosition = new Vector2(-22f, -12f);
+        briefTab.sizeDelta = new Vector2(150f, 38f);
+        briefTab.gameObject.AddComponent<Image>().color = PanelColor;
+        briefTab.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+        {
+            if (editingOverlay) briefExpanded = !briefExpanded;
+            else normallyCollapsed = !normallyCollapsed;
+            ShowBriefPanel();
+        });
+        float y = 0f;
+        briefTabLabel = NewText("Label", briefTab, "Client brief", 18f, Color.white, ref y, 38f);
+        briefTabLabel.rectTransform.offsetMin = new Vector2(0f, -38f);
+        briefTabLabel.rectTransform.offsetMax = Vector2.zero;
+        briefTabLabel.alignment = TextAlignmentOptions.Center;
+        briefTabLabel.raycastTarget = false;
+        briefTab.gameObject.SetActive(false);
+    }
+
+    public void SetEditingOverlay(bool editing, bool playing)
+    {
+        if ((editing == editingOverlay && playing == inSession) || panel == null || briefTab == null) return;
+        if (editing != editingOverlay) briefExpanded = false;
+        editingOverlay = editing;
+        inSession = playing;
+        ShowBriefPanel();
+    }
+
+    void ShowBriefPanel()
+    {
+        bool tabVisible = editingOverlay || inSession;
+        bool showFull = editingOverlay ? briefExpanded : !inSession || !normallyCollapsed;
+        briefTab.gameObject.SetActive(tabVisible);
+        briefTabLabel.text = showFull ? "Hide brief" : "Client brief";
+        panel.anchoredPosition = new Vector2(-24f, tabVisible ? -54f : -24f);
+        panel.gameObject.SetActive(showFull);
     }
 
     /// <summary>Switches to the next client brief and resets its checklist.</summary>
@@ -127,11 +177,14 @@ public class ClientBriefPanel : MonoBehaviour
 
         float y = -18;
         var tag = NewText("Tag", panel, $"UIKEA / CLIENT BRIEF  {clientIndex + 1}/{ClientCount}", 15, TextColor * 0.8f, ref y, 22);
+        tagLabel = tag;
         tag.fontStyle = FontStyles.UpperCase;
-        NewText("ClientName", panel, CurrentClientName, 28, TitleColor, ref y, 44).fontStyle = FontStyles.Bold;
+        titleLabel = NewText("ClientName", panel, CurrentClientName, 28, TitleColor, ref y, 44);
+        titleLabel.fontStyle = FontStyles.Bold;
 
         // "Next Client" button in the header (top-right of the panel)
         var nextBtn = NewUI("NextClientButton", panel);
+        nextClientButton = nextBtn;
         nextBtn.anchorMin = nextBtn.anchorMax = nextBtn.pivot = new Vector2(1, 1);
         nextBtn.anchoredPosition = new Vector2(-14, -14);
         nextBtn.sizeDelta = new Vector2(120, 28);
@@ -173,6 +226,40 @@ public class ClientBriefPanel : MonoBehaviour
         panel.sizeDelta = new Vector2(panelSize.x, Mathf.Max(panelSize.y, -y + 24));
 
         Refresh();
+        FitTextRows(1f);
+        ShowBriefPanel();
+    }
+
+    // Header controls share the first row; the following rows reserve their actual wrapped
+    // height. This also accommodates longer client names and independently authored briefs.
+    public void FitTextRows(float textScale)
+    {
+        if (panel == null || barFill == null) return;
+        // The adjacent catalog needs its top controls clear even at the largest preset.
+        float width = panelSize.x * Mathf.Lerp(1f, textScale, .4f);
+        float y = -10f;
+        nextClientButton.sizeDelta = new Vector2(120, 28) * textScale;
+        float headerRight = 22f + nextClientButton.sizeDelta.x;
+        float bodyWidth = width - 40f;
+        FitRow(tagLabel, headerRight, width - 20f - headerRight, nextClientButton.sizeDelta.y, ref y);
+        y -= 3f;
+        FitRow(titleLabel, 20f, bodyWidth, 34f, ref y);
+        foreach (var label in rowLabels) FitRow(label, 20f, bodyWidth, 26f, ref y);
+        y -= 3f;
+        FitRow(counterLabel, 20f, bodyWidth, 26f, ref y);
+        var bar = (RectTransform)barFill.parent;
+        bar.offsetMin = new Vector2(20, y - 12);
+        bar.offsetMax = new Vector2(-20, y);
+        panel.sizeDelta = new Vector2(width, Mathf.Max(panelSize.y, -y + 21f));
+    }
+
+    static void FitRow(TMP_Text text, float rightPadding, float width, float minHeight, ref float y)
+    {
+        float height = Mathf.Max(minHeight, Mathf.Ceil(text.GetPreferredValues(text.text, Mathf.Max(1f, width), Mathf.Infinity).y) + 3f);
+        var rect = text.rectTransform;
+        rect.offsetMin = new Vector2(20f, y - height);
+        rect.offsetMax = new Vector2(-rightPadding, y);
+        y -= height;
     }
 
     public void ToggleRequirement(int index)

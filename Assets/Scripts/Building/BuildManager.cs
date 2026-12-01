@@ -43,10 +43,15 @@ public class BuildManager : MonoBehaviour
 
     public string saveSlot = "building_story";
     string autoSlot = "autosave_story";
+    BuildingData initialPlot;
+    BuildingData sessionStart;
     public bool SessionStarted { get; private set; }
     public bool FreeMode { get; private set; }
 
     FurnitureItem selectedFurniture;
+    FurniturePiece movingPiece;
+    enum FurnitureEdit { None, Move, Amber, Teal }
+    FurnitureEdit pickEdit;
     int furnRot;
     string selectedFloorStyle; // empty = lay default style, never repaint
     string selectedWallStyle;   // empty = build default style, never repaint
@@ -90,6 +95,7 @@ public class BuildManager : MonoBehaviour
         ghostRenderer = go.GetComponent<MeshRenderer>();
         ghostOkMat = CreateGhostMaterial(new Color(0.30f, 0.90f, 0.50f, 0.45f));
         ghostBadMat = CreateGhostMaterial(new Color(0.95f, 0.35f, 0.30f, 0.45f));
+        SetPreviewContrast(GameUI.HighContrastEnabled);
         ghost.gameObject.SetActive(false);
 
         if (grid != null)
@@ -111,11 +117,18 @@ public class BuildManager : MonoBehaviour
     /// own building saves.</summary>
     public void BeginSession(bool freeMode)
     {
+        if (SessionStarted || grid == null) return;
         FreeMode = freeMode;
-        saveSlot = freeMode ? "building_free" : "building_story";
-        autoSlot = freeMode ? "autosave_free" : "autosave_story";
-        if (grid != null && BuildingSerializer.LoadFromFile(grid, autoSlot))
+        string folder = System.IO.Path.GetDirectoryName(saveSlot) ?? "";
+        saveSlot = System.IO.Path.Combine(folder, freeMode ? "building_free" : "building_story");
+        autoSlot = System.IO.Path.Combine(folder, freeMode ? "autosave_free" : "autosave_story");
+        bool firstEntry = initialPlot == null;
+        if (firstEntry) initialPlot = BuildingSerializer.Capture(grid);
+        if (BuildingSerializer.LoadFromFile(grid, autoSlot))
             ShowToast("Progress restored");
+        else if (!firstEntry)
+            BuildingSerializer.Apply(grid, initialPlot);
+        sessionStart = BuildingSerializer.Capture(grid);
         currentLevel = 0;
         overviewMode = false;
         ApplyLevel(true);
@@ -143,7 +156,57 @@ public class BuildManager : MonoBehaviour
 
     // ---- Public API shared by keyboard shortcuts and UI buttons ----
 
-    public void SetTool(Tool t) => tool = t;
+    public void SetPreviewContrast(bool high)
+    {
+        if (ghostOkMat == null || ghostBadMat == null) return;
+        ghostOkMat.SetColor("_BaseColor", high ? new Color(0, 1, 1, 0.85f) : new Color(0.30f, 0.90f, 0.50f, 0.45f));
+        ghostBadMat.SetColor("_BaseColor", high ? new Color(1, 0.55f, 0, 0.9f) : new Color(0.95f, 0.35f, 0.30f, 0.45f));
+    }
+
+    public void SetTool(Tool t)
+    {
+        if (tool == Tool.Furniture && t != tool) CancelPlacement();
+        tool = t;
+    }
+
+    public void BeginFurnitureEdit(FurnitureFinish finish = FurnitureFinish.Original)
+    {
+        var studio = InteriorWorkshop.Instance;
+        if (!SessionStarted || studio == null) return;
+        bool moving = finish == FurnitureFinish.Original;
+        if (moving ? !studio.MoveUnlocked : !studio.FinishUnlocked) return;
+        CancelPlacement();
+        tool = Tool.Furniture;
+        pickEdit = moving ? FurnitureEdit.Move : finish == FurnitureFinish.Teal ? FurnitureEdit.Teal : FurnitureEdit.Amber;
+        ShowToast(moving ? "Select a piece to move." : "Select a piece to apply the finish.");
+    }
+
+    void PickFurnitureForEdit(Vector3 point)
+    {
+        if (!grid.TryGetFurnitureAt(point, currentLevel, out var piece))
+        {
+            ShowToast("Select furniture already on the floor.");
+            return;
+        }
+        var edit = pickEdit;
+        pickEdit = FurnitureEdit.None;
+        if (edit == FurnitureEdit.Move)
+        {
+            SelectFurniture(grid.FindItem(piece.itemName));
+            movingPiece = piece;
+            furnRot = piece.rot;
+            ShowToast("Choose the new location, then confirm.");
+            return;
+        }
+        var finish = edit == FurnitureEdit.Teal ? FurnitureFinish.Teal : FurnitureFinish.Amber;
+        if (grid.SetFurnitureFinish(piece, finish))
+        {
+            StudioFeedback.Play(piece.transform.position, StudioCue.Finish);
+            InteriorWorkshop.Instance?.RecordFinished(piece);
+            ShowToast(piece.itemName + " finished in " + finish + ".");
+        }
+        else ShowToast("That finish is already applied.");
+    }
 
     /// <summary>True while the Rotate/Confirm/Cancel buttons should be visible.
     /// Stays up during walk (placing furniture in first person is allowed);
@@ -172,6 +235,7 @@ public class BuildManager : MonoBehaviour
         }
         else stairRot = (stairRot + 1) & 3;
         RefreshPendingGhost();
+        if (tool == Tool.Furniture && hasPendingFurn) StudioFeedback.Play(ghost.position, StudioCue.Rotate);
     }
 
     public void ConfirmPlacement()
@@ -179,15 +243,31 @@ public class BuildManager : MonoBehaviour
         if (grid == null) return;
         if (tool == Tool.Furniture && selectedFurniture != null && hasPendingFurn)
         {
-            string error = grid.GetFurniturePlacementError(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel);
+            string error = grid.GetFurniturePlacementError(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel, movingPiece);
             if (error == null)
             {
-                grid.PlaceFurniture(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel);
+                if (movingPiece != null)
+                {
+                    var piece = movingPiece;
+                    bool moved = piece.sx != pendingSx || piece.sz != pendingSz || piece.level != currentLevel;
+                    if (!grid.TryMoveFurniture(piece, pendingSx, pendingSz, furnRot, currentLevel)) return;
+                    ClearFurnitureEdit();
+                    StudioFeedback.Play(piece.transform.position, StudioCue.Move);
+                    ShowToast(piece.itemName + " repositioned.");
+                    if (moved) InteriorWorkshop.Instance?.RecordMoved(piece);
+                }
+                else
+                {
+                    var piece = grid.PlaceFurniture(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel);
+                    if (piece == null) return;
+                    StudioFeedback.Play(piece.transform.position, StudioCue.Place);
+                    ShowToast(selectedFurniture.DisplayName + " placed.");
+                    InteriorWorkshop.Instance?.RecordPlaced(piece, selectedFurniture.workshopReward);
+                }
                 hasPendingFurn = false;
                 HideGhost();
-                ShowToast(selectedFurniture.DisplayName + " placed.");
             }
-            else ShowToast(error);
+            else { StudioFeedback.Play(ghost.position, StudioCue.Reject); ShowToast(error); }
         }
         else if (tool == Tool.Furniture && selectedFurniture != null)
             ShowToast("Tap a location first.");
@@ -203,8 +283,17 @@ public class BuildManager : MonoBehaviour
         }
     }
 
+    void ClearFurnitureEdit()
+    {
+        if (movingPiece != null) selectedFurniture = null;
+        movingPiece = null;
+        pickEdit = FurnitureEdit.None;
+    }
+
     public void CancelPlacement()
     {
+        if (hasPendingFurn && ghost != null) StudioFeedback.Play(ghost.position, StudioCue.Cancel);
+        ClearFurnitureEdit();
         hasPendingFurn = false;
         hasPendingStair = false;
         if (tool == Tool.Furniture) selectedFurniture = null;
@@ -222,7 +311,7 @@ public class BuildManager : MonoBehaviour
         {
             var fpt = GridSystem.FurnFootprint(selectedFurniture, furnRot);
             float s = grid.SubCell;
-            bool ok = grid.CanPlaceFurniture(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel);
+            bool ok = grid.GetFurniturePlacementError(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel, movingPiece) == null;
             Vector3 center = grid.transform.TransformPoint(new Vector3(
                 pendingSx * s + fpt.x * 0.5f,
                 grid.LevelBaseY(currentLevel) + 0.12f + selectedFurniture.size.y * 0.5f,
@@ -239,6 +328,7 @@ public class BuildManager : MonoBehaviour
 
     public void SelectFurniture(FurnitureItem item)
     {
+        ClearFurnitureEdit();
         // A new catalog choice starts a fresh preview, never confirms the old footprint.
         hasPendingFurn = false;
         HideGhost();
@@ -265,7 +355,7 @@ public class BuildManager : MonoBehaviour
         {
             if (!SessionStarted || !ShowPlacementControls || tool != Tool.Furniture || grid == null) return "";
             if (!hasPendingFurn) return "Tap a location to preview furniture.";
-            return grid.GetFurniturePlacementError(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel)
+            return grid.GetFurniturePlacementError(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel, movingPiece)
                 ?? "Ready: rotate or confirm placement.";
         }
     }
@@ -300,8 +390,38 @@ public class BuildManager : MonoBehaviour
     public void LoadGame()
     {
         if (grid == null) return;
-        if (BuildingSerializer.LoadFromFile(grid, saveSlot)) { ApplyLevel(true); ShowToast("Loaded"); }
-        else ShowToast("No save file");
+        if (BuildingSerializer.LoadFromFile(grid, saveSlot))
+        {
+            ClearLayoutInteraction();
+            ApplyLevel(true);
+            ShowToast("Loaded");
+        }
+        else ShowToast("No saved layout. Use Save to create one first.");
+    }
+
+    /// <summary>Restore the layout captured after this mode's autosave was opened.</summary>
+    public void RestartLayout()
+    {
+        if (!SessionStarted || grid == null || sessionStart == null) return;
+        if (walk != null && walk.Walking) walk.ExitWalk();
+        ClearLayoutInteraction();
+        BuildingSerializer.Apply(grid, sessionStart);
+        currentLevel = 0;
+        overviewMode = false;
+        tool = Tool.Furniture;
+        ApplyLevel(true);
+        ShowToast("Session starting layout restored.");
+    }
+
+    void ClearLayoutInteraction()
+    {
+        CancelPlacement();
+        selectedFurniture = null;
+        furnRot = stairRot = 0;
+        floorDragging = gestureActive = gestureIsPan = walkTapValid = false;
+        eraseLock = EraseKind.None;
+        roofFootprintLevel = -1;
+        HideRoofGhost();
     }
 
     float TargetReveal(int level) =>
@@ -542,7 +662,7 @@ public class BuildManager : MonoBehaviour
 
         if (tool != Tool.Floor || cancelNow) floorDragging = false;
         if (tool != Tool.Erase) eraseLock = EraseKind.None;
-        if (tool != Tool.Furniture) hasPendingFurn = false;
+        if (tool != Tool.Furniture) { hasPendingFurn = false; ClearFurnitureEdit(); }
         if (tool != Tool.Stair) { hasPendingStair = false; HideStairGhost(); }
         if (tool != Tool.Roof) HideRoofGhost();
 
@@ -711,39 +831,8 @@ public class BuildManager : MonoBehaviour
                 break;
             }
             case Tool.Furniture:
-            {
-                // Confirm flow: a tap parks the ghost; Confirm places it, Cancel exits.
-                if (selectedFurniture == null) { HideGhost(); break; }
-                if (tapNow)
-                {
-                    var fpt = GridSystem.FurnFootprint(selectedFurniture, furnRot);
-                    Vector3 lp = grid.transform.InverseTransformPoint(p);
-                    float s = grid.SubCell;
-                    int sx = Mathf.RoundToInt((lp.x - fpt.x * 0.5f) / s);
-                    int sz = Mathf.RoundToInt((lp.z - fpt.y * 0.5f) / s);
-                    grid.SnapFurnitureToWall(selectedFurniture, ref sx, ref sz, furnRot, currentLevel);
-                    pendingSx = sx; pendingSz = sz;
-                    hasPendingFurn = true;
-                }
-                if (hasPendingFurn) RefreshPendingGhost();
-                else
-                {
-                    // hover preview before the first tap (desktop nicety)
-                    var fpt = GridSystem.FurnFootprint(selectedFurniture, furnRot);
-                    Vector3 lp = grid.transform.InverseTransformPoint(p);
-                    float s = grid.SubCell;
-                    int sx = Mathf.RoundToInt((lp.x - fpt.x * 0.5f) / s);
-                    int sz = Mathf.RoundToInt((lp.z - fpt.y * 0.5f) / s);
-                    grid.SnapFurnitureToWall(selectedFurniture, ref sx, ref sz, furnRot, currentLevel);
-                    bool ok = grid.CanPlaceFurniture(selectedFurniture, sx, sz, furnRot, currentLevel);
-                    Vector3 center = grid.transform.TransformPoint(new Vector3(
-                        sx * s + fpt.x * 0.5f,
-                        grid.LevelBaseY(currentLevel) + 0.12f + selectedFurniture.size.y * 0.5f,
-                        sz * s + fpt.y * 0.5f));
-                    ShowGhost(center, new Vector3(fpt.x, selectedFurniture.size.y, fpt.y) * 1.02f, ok);
-                }
+                UpdateFurniturePointer(p, tapNow);
                 break;
-            }
             case Tool.Erase:
             {
                 if (pressedNow) eraseLock = EraseKind.None; // fresh gesture, fresh lock
@@ -777,7 +866,7 @@ public class BuildManager : MonoBehaviour
                             fu.sz * ss + fd2.y * 0.5f));
                         ShowGhost(fc, new Vector3(fd2.x, fit.size.y, fd2.y) * 1.05f, false);
                     }
-                    if (tapNow) { grid.RemoveFurniture(fu); eraseLock = EraseKind.Furniture; }
+                    if (tapNow) { StudioFeedback.Play(fu.transform.position, StudioCue.Remove); grid.RemoveFurniture(fu); eraseLock = EraseKind.Furniture; }
                 }
                 else if (Allow(EraseKind.Roof) && grid.TryGetCellAt(p, out int rx, out int rz) && grid.HasRoofAt(rx, rz, currentLevel))
                 {
@@ -802,6 +891,54 @@ public class BuildManager : MonoBehaviour
         ghost.position = worldPos;
         ghost.localScale = scale;
         ghostRenderer.sharedMaterial = ok ? ghostOkMat : ghostBadMat;
+    }
+
+    void UpdateFurniturePointer(Vector3 p, bool tapNow)
+    {
+        if (pickEdit != FurnitureEdit.None)
+        {
+            HideGhost();
+            if (tapNow) PickFurnitureForEdit(p);
+            return;
+        }
+        // Confirm flow: a tap parks the ghost; Confirm places it, Cancel exits.
+        if (selectedFurniture == null) { HideGhost(); return; }
+        if (tapNow)
+        {
+            var fpt = GridSystem.FurnFootprint(selectedFurniture, furnRot);
+            Vector3 lp = grid.transform.InverseTransformPoint(p);
+            float s = grid.SubCell;
+            int sx = Mathf.RoundToInt((lp.x - fpt.x * 0.5f) / s);
+            int sz = Mathf.RoundToInt((lp.z - fpt.y * 0.5f) / s);
+            grid.SnapFurnitureToWall(selectedFurniture, ref sx, ref sz, furnRot, currentLevel);
+            pendingSx = sx; pendingSz = sz;
+            hasPendingFurn = true;
+        }
+        if (hasPendingFurn)
+        {
+            RefreshPendingGhost();
+            if (tapNow)
+            {
+                StudioFeedback.Play(ghost.position, StudioCue.Preview);
+                GameUI.Instance?.TeachPlacement("confirm");
+            }
+        }
+        else
+        {
+            // hover preview before the first tap (desktop nicety)
+            var fpt = GridSystem.FurnFootprint(selectedFurniture, furnRot);
+            Vector3 lp = grid.transform.InverseTransformPoint(p);
+            float s = grid.SubCell;
+            int sx = Mathf.RoundToInt((lp.x - fpt.x * 0.5f) / s);
+            int sz = Mathf.RoundToInt((lp.z - fpt.y * 0.5f) / s);
+            grid.SnapFurnitureToWall(selectedFurniture, ref sx, ref sz, furnRot, currentLevel);
+            bool ok = grid.GetFurniturePlacementError(selectedFurniture, sx, sz, furnRot, currentLevel, movingPiece) == null;
+            Vector3 center = grid.transform.TransformPoint(new Vector3(
+                sx * s + fpt.x * 0.5f,
+                grid.LevelBaseY(currentLevel) + 0.12f + selectedFurniture.size.y * 0.5f,
+                sz * s + fpt.y * 0.5f));
+            ShowGhost(center, new Vector3(fpt.x, selectedFurniture.size.y, fpt.y) * 1.02f, ok);
+        }
     }
 
     void HideGhost()

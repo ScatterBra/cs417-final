@@ -18,7 +18,7 @@ using UnityEngine.UI;
 /// size on any phone resolution. Buttons call the same public methods as the
 /// editor keyboard shortcuts.
 /// </summary>
-public class GameUI : MonoBehaviour
+public partial class GameUI : MonoBehaviour
 {
     public static GameUI Instance { get; private set; }
 
@@ -77,7 +77,7 @@ public class GameUI : MonoBehaviour
         fontMono = LoadFontAsset("JetBrainsMono SDF", "JetBrainsMono");
         fontSerif = LoadFontAsset("EBGaramond SDF", "EBGaramond");
 
-        if (EventSystem.current == null)
+        if (EventSystem.current == null && FindAnyObjectByType<EventSystem>() == null)
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
 
         var canvasGo = new GameObject("GameCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -130,6 +130,7 @@ public class GameUI : MonoBehaviour
                 : MakeButton(bar, entry.label, new Vector2(x, 0f), new Vector2(bw, bh), onClick);
             toolButtons.Add((entry.tool, btn.GetComponent<Image>(), hasIcon ? Color.white : ButtonColor));
         }
+        gameObject.AddComponent<InteriorWorkshop>().Initialize(this, bm, root);
         InitializeFurnitureCatalog(root);
         BuildFloorStylePanel(root, bh);
         wallStylePanel = BuildKindStylePanel(root, bh, WallOpening.None);
@@ -194,6 +195,7 @@ public class GameUI : MonoBehaviour
         storyOnlyButtons.Add(submitBtn.gameObject);
         MakeIconButton(filePanel, "Menu", new Vector2(212f, 0f), new Vector2(48f, 48f), ReturnToMenu);
 
+        BuildRecoveryControls(root, filePanel);
         BuildMissionPanels(root);
         BuildMainMenu(root); // draws on top of every static panel
 
@@ -238,6 +240,7 @@ public class GameUI : MonoBehaviour
         var dragRt = (RectTransform)dragLabel.transform;
         dragRt.anchorMin = dragRt.anchorMax = dragRt.pivot = new Vector2(0.5f, 0f);
         dragRt.anchoredPosition = new Vector2(0f, bh + 48f);
+        BuildAccessibility(root);
     }
 
     void Update()
@@ -457,6 +460,7 @@ public class GameUI : MonoBehaviour
 
     void ReturnToMenu()
     {
+        CloseRecoveryPrompt();
         if (walkCtrl != null && walkCtrl.Walking) walkCtrl.Toggle();
         if (bm != null) bm.EndSession();
         if (briefPanel != null) briefPanel.gameObject.SetActive(false);
@@ -591,9 +595,18 @@ public class GameUI : MonoBehaviour
         furnitureCatalog.Initialize(this, bm, root, fontSerif);
     }
 
-    void ToggleCatalog()
+    /// <summary>Shared entry point for the controller shortcut and furniture toolbar.</summary>
+    public void ToggleCatalog() => ToggleCatalog(false);
+
+    public void ToggleCatalog(bool quickAccess)
     {
-        if (furnitureCatalog != null) furnitureCatalog.ToggleVisible();
+        if (bm == null || !bm.SessionStarted) return;
+        bm.SetTool(BuildManager.Tool.Furniture);
+        SetFloorStylesVisible(false);
+        HidePanel(wallStylePanel);
+        HidePanel(doorStylePanel);
+        HidePanel(windowStylePanel);
+        if (furnitureCatalog != null) furnitureCatalog.ToggleVisible(quickAccess);
     }
 
     void SetCatalogVisible(bool visible)
