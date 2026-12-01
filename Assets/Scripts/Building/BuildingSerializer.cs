@@ -22,12 +22,14 @@ public class BuildingData
     public List<StairEntry> stairs = new List<StairEntry>();
     public List<int> roofLevels = new List<int>();
     public List<FurnEntry> furniture = new List<FurnEntry>();
+    public List<EdgeEntry> edges = new List<EdgeEntry>(); // absent in older saves -> empty
 }
 
 [Serializable] public class WallEntry { public int x, z, dir, level; public string opening; public string styleName; }
 [Serializable] public class FloorEntry { public int x, z, level; public string style; }
 [Serializable] public class StairEntry { public int x, z, rot, level; }
 [Serializable] public class FurnEntry { public string item; public int sx, sz, rot, level; }
+[Serializable] public class EdgeEntry { public int x, z, dir, level; public string kind; public string styleName; }
 
 /// <summary>Capture/apply the plot state as JSON; save/load it on disk.</summary>
 public static class BuildingSerializer
@@ -52,6 +54,8 @@ public static class BuildingSerializer
             d.roofLevels.Add(lv);
         foreach (var f in grid.EnumerateFurniture())
             d.furniture.Add(new FurnEntry { item = f.itemName, sx = f.sx, sz = f.sz, rot = f.rot, level = f.level });
+        foreach (var e in grid.EnumerateEdges())
+            d.edges.Add(new EdgeEntry { x = e.x, z = e.z, dir = e.dir, level = e.level, kind = e.kind.ToString(), styleName = e.styleName });
         return d;
     }
 
@@ -66,6 +70,10 @@ public static class BuildingSerializer
         }
         foreach (var f in data.floors)
             grid.PlaceFloor(f.x, f.z, f.level, f.style);
+        if (data.edges != null)
+            foreach (var e in data.edges)
+                if (Enum.TryParse(e.kind, true, out EdgeKind kind))
+                    grid.PlaceEdge(kind, e.x, e.z, e.dir, e.level, e.styleName);
         // cutOpening false: the saved floor list already reflects any stairwell cuts
         foreach (var s in data.stairs)
             grid.PlaceStair(s.x, s.z, s.rot, s.level, false);

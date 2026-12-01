@@ -118,10 +118,14 @@ public class GameUI : MonoBehaviour
                 else SetCatalogVisible(false);
                 if (entry.tool == BuildManager.Tool.Floor) ToggleFloorStyles();
                 else SetFloorStylesVisible(false);
-                // per-kind style panels: wall / door / window each has its own catalog
-                if (entry.tool == BuildManager.Tool.Wall) TogglePanel(wallStylePanel); else HidePanel(wallStylePanel);
-                if (entry.tool == BuildManager.Tool.Door) TogglePanel(doorStylePanel); else HidePanel(doorStylePanel);
-                if (entry.tool == BuildManager.Tool.Window) TogglePanel(windowStylePanel); else HidePanel(windowStylePanel);
+                // per-kind style panels: wall / door / window each has its own catalog;
+                // the Wall and Door groups also show a variant row above it
+                if (entry.tool == BuildManager.Tool.Wall) bm.SetTool(lastWallVariant);
+                if (entry.tool == BuildManager.Tool.Door) bm.SetTool(lastDoorVariant);
+                bool isGroup = entry.tool == BuildManager.Tool.Wall || entry.tool == BuildManager.Tool.Door
+                               || entry.tool == BuildManager.Tool.Window;
+                openGroup = isGroup && openGroup != entry.tool ? entry.tool : (BuildManager.Tool?)null;
+                ApplyGroupPanels();
             };
             // Erase has shipped icon art; the rest stay text boxes until theirs exists
             bool hasIcon = entry.tool == BuildManager.Tool.Erase;
@@ -135,6 +139,7 @@ public class GameUI : MonoBehaviour
         wallStylePanel = BuildKindStylePanel(root, bh, WallOpening.None);
         doorStylePanel = BuildKindStylePanel(root, bh, WallOpening.Door);
         windowStylePanel = BuildKindStylePanel(root, bh, WallOpening.Window);
+        BuildVariantPanels(root, bh);
 
         // ---- level switcher, right edge: bare icons, no panel box ----
         var lvPanel = MakeBar(root, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(104f, 240f));
@@ -249,7 +254,9 @@ public class GameUI : MonoBehaviour
         }
         if (bm.tool != BuildManager.Tool.Furniture) SetCatalogVisible(false);
         foreach (var (tool, bg, normal) in toolButtons)
-            bg.color = bm.tool == tool ? AccentColor : normal;
+            bg.color = ToolbarGroupOf(bm.tool) == tool ? AccentColor : normal;
+        foreach (var (tool, bg) in variantButtons)
+            bg.color = bm.tool == tool ? AccentColor : ButtonColor;
         if (overviewBtnBg != null)
             overviewBtnBg.color = bm.OverviewOn ? AccentColor : Color.white;
         if (levelLabel != null && bm.grid != null)
@@ -589,9 +596,8 @@ public class GameUI : MonoBehaviour
         if (resultPanel != null) resultPanel.gameObject.SetActive(false);
         SetCatalogVisible(false);
         SetFloorStylesVisible(false);
-        HidePanel(wallStylePanel);
-        HidePanel(doorStylePanel);
-        HidePanel(windowStylePanel);
+        openGroup = null;
+        ApplyGroupPanels(); // hides wall / door / window style panels and variant rows
         menuPanel.gameObject.SetActive(true);
         StartCoroutine(CaptureMenuBackdrop()); // re-blur: the scene has changed
     }
@@ -760,6 +766,18 @@ public class GameUI : MonoBehaviour
     RectTransform BuildKindStylePanel(Transform root, float toolbarH, WallOpening kind)
     {
         var styles = bm != null && bm.grid != null ? bm.grid.GetWallKindStyles(kind) : null;
+        return BuildStylePanel(root, toolbarH, styles, name => bm.SelectWallStyle(kind, name));
+    }
+
+    RectTransform BuildEdgeStylePanel(Transform root, float toolbarH, EdgeKind kind)
+    {
+        var styles = bm != null && bm.grid != null ? bm.grid.GetEdgeStyles(kind) : null;
+        return BuildStylePanel(root, toolbarH, styles, name => bm.SelectEdgeStyle(kind, name));
+    }
+
+    /// <summary>A row of colour swatches above the toolbar, one per SurfaceStyle.</summary>
+    RectTransform BuildStylePanel(Transform root, float toolbarH, SurfaceStyle[] styles, System.Action<string> onPick)
+    {
         if (styles == null || styles.Length == 0) return null;
         const float iw = 96f, ih = 86f, gap = 8f;
         float total = styles.Length * iw + (styles.Length - 1) * gap;
@@ -768,7 +786,7 @@ public class GameUI : MonoBehaviour
         {
             var style = styles[i];
             float x = -total * 0.5f + iw * 0.5f + i * (iw + gap);
-            var btn = MakeButton(panel, "", new Vector2(x, 0f), new Vector2(iw, ih), () => bm.SelectWallStyle(kind, style.name));
+            var btn = MakeButton(panel, "", new Vector2(x, 0f), new Vector2(iw, ih), () => onPick(style.name));
             btn.GetComponent<Image>().color = new Color(style.color.r, style.color.g, style.color.b, 0.95f);
             var nameLabel = MakeLabel(btn.transform, string.IsNullOrEmpty(style.displayName) ? style.name : style.displayName, 18, new Vector2(0f, -ih * 0.5f + 14f), new Vector2(iw, 22f), fontSerif);
             nameLabel.raycastTarget = false;
@@ -776,6 +794,87 @@ public class GameUI : MonoBehaviour
         }
         panel.gameObject.SetActive(false);
         return panel;
+    }
+
+    // ---- Wall / Door groups: variant row + per-variant style swatches ----------
+
+    BuildManager.Tool? openGroup;   // toolbar group whose panels are open (Wall / Door / Window)
+    BuildManager.Tool lastWallVariant = BuildManager.Tool.Wall;
+    BuildManager.Tool lastDoorVariant = BuildManager.Tool.Door;
+    RectTransform wallVariantBar, doorVariantBar;
+    readonly Dictionary<BuildManager.Tool, RectTransform> variantStylePanels = new Dictionary<BuildManager.Tool, RectTransform>();
+    readonly List<(BuildManager.Tool tool, Image bg)> variantButtons = new List<(BuildManager.Tool, Image)>();
+
+    /// <summary>Which toolbar button a tool lives under.</summary>
+    static BuildManager.Tool ToolbarGroupOf(BuildManager.Tool t) =>
+        t == BuildManager.Tool.HalfWall || t == BuildManager.Tool.Railing || t == BuildManager.Tool.Fence
+            ? BuildManager.Tool.Wall
+        : t == BuildManager.Tool.Shoji ? BuildManager.Tool.Door
+        : t;
+
+    void BuildVariantPanels(Transform root, float toolbarH)
+    {
+        variantStylePanels[BuildManager.Tool.Wall] = wallStylePanel;
+        variantStylePanels[BuildManager.Tool.HalfWall] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.HalfWall);
+        variantStylePanels[BuildManager.Tool.Railing] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.Railing);
+        variantStylePanels[BuildManager.Tool.Fence] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.Fence);
+        variantStylePanels[BuildManager.Tool.Door] = doorStylePanel;
+        variantStylePanels[BuildManager.Tool.Shoji] = BuildKindStylePanel(root, toolbarH, WallOpening.Shoji);
+        variantStylePanels[BuildManager.Tool.Window] = windowStylePanel;
+
+        // the variant row sits just above the swatch row (swatch panel: ih 86 + 16 padding)
+        float y = toolbarH + 44f + 102f + 8f;
+        wallVariantBar = BuildVariantBar(root, y, new[]
+        {
+            (BuildManager.Tool.Wall, "Wall"), (BuildManager.Tool.HalfWall, "Half wall"),
+            (BuildManager.Tool.Railing, "Railing"), (BuildManager.Tool.Fence, "Fence"),
+        });
+        doorVariantBar = BuildVariantBar(root, y, new[]
+        {
+            (BuildManager.Tool.Door, "Door"), (BuildManager.Tool.Shoji, "Shoji"),
+        });
+    }
+
+    RectTransform BuildVariantBar(Transform root, float y, (BuildManager.Tool tool, string label)[] items)
+    {
+        const float w = 132f, h = 48f, gap = 8f;
+        float total = items.Length * w + (items.Length - 1) * gap;
+        var bar = MakePanel(root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, y), new Vector2(total + 16f, h + 12f));
+        for (int i = 0; i < items.Length; i++)
+        {
+            var item = items[i];
+            float x = -total * 0.5f + w * 0.5f + i * (w + gap);
+            var btn = MakeButton(bar, item.label, new Vector2(x, 0f), new Vector2(w, h), () =>
+            {
+                bm.SetTool(item.tool);
+                if (ToolbarGroupOf(item.tool) == BuildManager.Tool.Wall) lastWallVariant = item.tool;
+                else lastDoorVariant = item.tool;
+                ApplyGroupPanels();
+            });
+            btn.GetComponentInChildren<TMP_Text>().fontSize = 20;
+            variantButtons.Add((item.tool, btn.GetComponent<Image>()));
+        }
+        bar.gameObject.SetActive(false);
+        return bar;
+    }
+
+    /// <summary>Show the open group's variant row and the swatches of the active
+    /// variant; hide everything else.</summary>
+    void ApplyGroupPanels()
+    {
+        HidePanel(wallVariantBar);
+        HidePanel(doorVariantBar);
+        foreach (var p in variantStylePanels.Values) HidePanel(p);
+        HidePanel(wallStylePanel);
+        HidePanel(doorStylePanel);
+        HidePanel(windowStylePanel);
+        if (openGroup == null || bm == null) return;
+
+        if (openGroup == BuildManager.Tool.Wall && wallVariantBar != null) wallVariantBar.gameObject.SetActive(true);
+        if (openGroup == BuildManager.Tool.Door && doorVariantBar != null) doorVariantBar.gameObject.SetActive(true);
+        if (ToolbarGroupOf(bm.tool) == openGroup
+            && variantStylePanels.TryGetValue(bm.tool, out var panel) && panel != null)
+            panel.gameObject.SetActive(true);
     }
 
     static void TogglePanel(RectTransform p)

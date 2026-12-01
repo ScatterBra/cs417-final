@@ -12,7 +12,17 @@ using UnityEngine.Rendering;
 /// </summary>
 public class BuildManager : MonoBehaviour
 {
-    public enum Tool { Wall, Floor, Erase, Door, Window, Stair, Roof, Furniture }
+    // Append only (scene-serialized by index). HalfWall/Railing/Fence/Shoji are
+    // variants shown under the Wall and Door toolbar groups.
+    public enum Tool { Wall, Floor, Erase, Door, Window, Stair, Roof, Furniture, HalfWall, Railing, Fence, Shoji }
+
+    /// <summary>Low-edge kind for the edge tools, null for every other tool.</summary>
+    public static EdgeKind? EdgeKindOf(Tool t) =>
+        t == Tool.HalfWall ? EdgeKind.HalfWall : t == Tool.Railing ? EdgeKind.Railing
+        : t == Tool.Fence ? EdgeKind.Fence : (EdgeKind?)null;
+
+    static WallOpening OpeningOf(Tool t) =>
+        t == Tool.Door ? WallOpening.Door : t == Tool.Shoji ? WallOpening.Shoji : WallOpening.Window;
 
     public GridSystem grid;
     public Tool tool = Tool.Wall;
@@ -52,6 +62,9 @@ public class BuildManager : MonoBehaviour
     string selectedWallStyle;   // empty = build default style, never repaint
     string selectedDoorStyle;   // per-kind catalogs: door walls pick door styles
     string selectedWindowStyle;
+    string selectedShojiStyle;
+    readonly System.Collections.Generic.Dictionary<EdgeKind, string> selectedEdgeStyle =
+        new System.Collections.Generic.Dictionary<EdgeKind, string>();
     WalkController walk;
 
     // Confirm-flow placement (furniture & stairs): tap parks the ghost, the
@@ -67,7 +80,7 @@ public class BuildManager : MonoBehaviour
 
     // Hold-to-erase locks onto the first category hit, so deleting furniture
     // can't cascade into the floor beneath it on the next held frame.
-    enum EraseKind { None, Wall, Stair, Furniture, Roof, Floor }
+    enum EraseKind { None, Wall, Stair, Furniture, Roof, Floor, Edge }
     EraseKind eraseLock;
     bool Allow(EraseKind k) => eraseLock == EraseKind.None || eraseLock == k;
 
@@ -165,7 +178,8 @@ public class BuildManager : MonoBehaviour
     }
 
     int OpeningPrice(WallOpening o) =>
-        o == WallOpening.Door ? grid.doorPrice : o == WallOpening.Window ? grid.windowPrice : 0;
+        o == WallOpening.Door ? grid.doorPrice : o == WallOpening.Window ? grid.windowPrice
+        : o == WallOpening.Shoji ? grid.shojiPrice : 0;
 
     // ---- Public API shared by keyboard shortcuts and UI buttons ----
 
@@ -302,7 +316,14 @@ public class BuildManager : MonoBehaviour
     {
         if (kind == WallOpening.Door) { selectedDoorStyle = styleName; tool = Tool.Door; }
         else if (kind == WallOpening.Window) { selectedWindowStyle = styleName; tool = Tool.Window; }
+        else if (kind == WallOpening.Shoji) { selectedShojiStyle = styleName; tool = Tool.Shoji; }
         else { selectedWallStyle = styleName; tool = Tool.Wall; }
+    }
+
+    public void SelectEdgeStyle(EdgeKind kind, string styleName)
+    {
+        selectedEdgeStyle[kind] = styleName;
+        tool = kind == EdgeKind.HalfWall ? Tool.HalfWall : kind == EdgeKind.Railing ? Tool.Railing : Tool.Fence;
     }
     public bool OverviewOn => overviewMode;
     public string FurniturePlacementHint
@@ -765,12 +786,13 @@ public class BuildManager : MonoBehaviour
             }
             case Tool.Door:
             case Tool.Window:
+            case Tool.Shoji:
             {
-                // Click semantics (no drag paint): empty edge -> wall with opening,
-                // solid wall -> add opening, same opening -> revert to solid wall.
+                // Click semantics (no drag paint): solid wall -> add opening,
+                // same opening -> revert to solid wall, other opening -> swap.
                 if (grid.TryGetEdgeAt(p, out int x, out int z, out int dir, out _))
                 {
-                    var opening = tool == Tool.Door ? WallOpening.Door : WallOpening.Window;
+                    var opening = OpeningOf(tool);
                     string ruleErr = grid.OpeningRuleError(x, z, dir, currentLevel, opening);
                     Vector3 wc = grid.WallCenterWorld(x, z, dir, currentLevel);
                     ShowGhost(wc, grid.WallScaleFor(dir) * 1.03f, ruleErr == null);
@@ -779,23 +801,63 @@ public class BuildManager : MonoBehaviour
                         if (ruleErr != null) Reject(ruleErr, wc);
                         else
                         {
-                            string style = tool == Tool.Door ? selectedDoorStyle : selectedWindowStyle;
+                            string style = tool == Tool.Door ? selectedDoorStyle
+                                : tool == Tool.Shoji ? selectedShojiStyle : selectedWindowStyle;
                             grid.TryGetWall(x, z, dir, currentLevel, out var wall);
                             // mirror ToggleOpening: same kind toggles back to solid (refund),
                             // except a restyle of the same kind
                             bool restyleOnly = wall.opening == opening && !string.IsNullOrEmpty(style) && wall.styleName != style;
                             var after = restyleOnly ? opening : (wall.opening == opening ? WallOpening.None : opening);
                             string money = BudgetError(OpeningPrice(after) - OpeningPrice(wall.opening),
-                                tool == Tool.Door ? "a door" : "a window");
+                                tool == Tool.Door ? "a door" : tool == Tool.Shoji ? "a shoji door" : "a window");
                             if (money != null) Reject(money, wc);
                             else
                             {
                                 grid.ToggleOpening(x, z, dir, opening, currentLevel, style);
-                                var kind = tool == Tool.Door ? FeedbackFX.Piece.Door : FeedbackFX.Piece.Window;
+                                var kind = tool == Tool.Door ? FeedbackFX.Piece.Door
+                                    : tool == Tool.Shoji ? FeedbackFX.Piece.Shoji : FeedbackFX.Piece.Window;
                                 if (restyleOnly) FeedbackFX.I.Restyled(wc, grid.cellSize);
                                 else FeedbackFX.I.Thunk(wc, kind, grid.cellSize);
                             }
                         }
+                    }
+                }
+                else
+                {
+                    HideGhost();
+                    if (tapNow) Reject(GridSystem.OutsidePlot, p);
+                }
+                break;
+            }
+            case Tool.HalfWall:
+            case Tool.Railing:
+            case Tool.Fence:
+            {
+                // Same tap flow as walls: empty edge -> build, same kind + style -> repaint.
+                var kind = EdgeKindOf(tool).Value;
+                if (grid.TryGetEdgeAt(p, out int x, out int z, out int dir, out _))
+                {
+                    selectedEdgeStyle.TryGetValue(kind, out string style);
+                    string ruleErr = grid.EdgeRuleError(kind, x, z, dir, currentLevel);
+                    bool canPlace = ruleErr == null && grid.CanPlaceEdge(x, z, dir, currentLevel);
+                    bool canPaint = !string.IsNullOrEmpty(style)
+                        && grid.TryGetEdgePiece(x, z, dir, currentLevel, out var existing) && existing.kind == kind;
+                    Vector3 ec = grid.EdgeCenterWorld(kind, x, z, dir, currentLevel);
+                    ShowGhost(ec, grid.EdgeScaleFor(kind, dir) * 1.02f, canPlace || canPaint);
+                    if (tapNow)
+                    {
+                        if (canPlace)
+                        {
+                            string money = BudgetError(grid.EdgePrice(kind), "a " + GridSystem.EdgeLabel(kind));
+                            if (money != null) Reject(money, ec);
+                            else FeedbackFX.I.Placed(grid.PlaceEdge(kind, x, z, dir, currentLevel, style), FeedbackFX.Piece.LowEdge);
+                        }
+                        else if (canPaint)
+                        {
+                            grid.SetEdgeStyle(x, z, dir, currentLevel, style);
+                            FeedbackFX.I.Restyled(ec, grid.cellSize);
+                        }
+                        else Reject(ruleErr, ec);
                     }
                 }
                 else
@@ -904,7 +966,19 @@ public class BuildManager : MonoBehaviour
                 if (pressedNow) eraseLock = EraseKind.None; // fresh gesture, fresh lock
 
                 bool onEdge = grid.TryGetEdgeAt(p, out int ex, out int ez, out int edir, out float edist);
-                if (Allow(EraseKind.Wall) && onEdge && edist < grid.cellSize * 0.3f && grid.HasWall(ex, ez, edir, currentLevel))
+                if (Allow(EraseKind.Edge) && onEdge && edist < grid.cellSize * 0.3f
+                    && grid.TryGetEdgePiece(ex, ez, edir, currentLevel, out var lowEdge))
+                {
+                    Vector3 lc = grid.EdgeCenterWorld(lowEdge.kind, ex, ez, edir, currentLevel);
+                    ShowGhost(lc, grid.EdgeScaleFor(lowEdge.kind, edir) * 1.05f, false);
+                    if (tapNow)
+                    {
+                        FeedbackFX.I.Deleted(lc, grid.cellSize);
+                        grid.RemoveEdge(ex, ez, edir, currentLevel);
+                        eraseLock = EraseKind.Edge;
+                    }
+                }
+                else if (Allow(EraseKind.Wall) && onEdge && edist < grid.cellSize * 0.3f && grid.HasWall(ex, ez, edir, currentLevel))
                 {
                     ShowGhost(grid.WallCenterWorld(ex, ez, edir, currentLevel), grid.WallScaleFor(edir) * 1.05f, false);
                     if (tapNow)

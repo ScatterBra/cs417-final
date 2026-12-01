@@ -131,6 +131,7 @@ public partial class GridSystem : MonoBehaviour
         stairRoot = GetOrCreateChild("Stairs");
         roofRoot = GetOrCreateChild("Roofs");
         furnRoot = GetOrCreateChild("Furniture");
+        InitEdges();
         LoadCatalog();
         LoadFloorStyles();
         LoadWallKindStyles();
@@ -295,6 +296,7 @@ public partial class GridSystem : MonoBehaviour
             t.localPosition = new Vector3(0f, LevelBaseY(level) + lift, 0f);
             t.localScale = Vector3.one;
         }
+        RevealEdges(level, visible, lift);
         foreach (var fp in furniture)
         {
             if (fp.level != level) continue;
@@ -317,6 +319,7 @@ public partial class GridSystem : MonoBehaviour
         foreach (var kv in stairs) kv.Value.gameObject.SetActive(LevelOfKey(kv.Key) <= level);
         foreach (var kv in roofs) kv.Value.gameObject.SetActive(LevelOfKey(kv.Key) <= level);
         foreach (var f in furniture) f.gameObject.SetActive(f.level <= level);
+        SetEdgesVisibleUpToLevel(level);
     }
 
     // Runtime dictionaries are lost on domain reload; recover them from the saved
@@ -408,6 +411,8 @@ public partial class GridSystem : MonoBehaviour
             stairs[CellKey(tx, tz, lv)] = piece;
             RebuildStairGeometry(piece);
         }
+
+        ReindexEdgesFromChildren(); // after walls: an edge holds a wall or a low edge, never both
 
         // Roofs are re-derived from walls, so this must run after the wall loop above.
         var roofChildren = new List<Transform>();
@@ -529,7 +534,11 @@ public partial class GridSystem : MonoBehaviour
     // WindowStyles = window wall models. Each SurfaceStyle asset = one look.
 
     static string KindFolder(WallOpening kind) =>
-        kind == WallOpening.Door ? "DoorStyles" : kind == WallOpening.Window ? "WindowStyles" : "WallStyles";
+        kind == WallOpening.Door ? "DoorStyles" : kind == WallOpening.Window ? "WindowStyles"
+        : kind == WallOpening.Shoji ? "ShojiStyles" : "WallStyles";
+
+    /// <summary>Openings people walk through (doors and sliding shoji).</summary>
+    public static bool IsDoorLike(WallOpening o) => o == WallOpening.Door || o == WallOpening.Shoji;
 
     void LoadWallKindStyles()
     {
@@ -537,7 +546,7 @@ public partial class GridSystem : MonoBehaviour
         kindStyles = new Dictionary<WallOpening, SurfaceStyle[]>();
         kindStyleLookup = new Dictionary<WallOpening, Dictionary<string, SurfaceStyle>>();
         kindStyleMats = new Dictionary<string, Material>();
-        foreach (WallOpening k in new[] { WallOpening.None, WallOpening.Door, WallOpening.Window })
+        foreach (WallOpening k in System.Enum.GetValues(typeof(WallOpening)))
         {
             var arr = Resources.LoadAll<SurfaceStyle>(KindFolder(k));
             kindStyles[k] = arr;
@@ -566,6 +575,7 @@ public partial class GridSystem : MonoBehaviour
         LoadWallKindStyles();
         string preferred = kind == WallOpening.Door ? "Wood"
             : kind == WallOpening.Window ? "Standard"
+            : kind == WallOpening.Shoji ? "Hinoki"
             : "White";
         var hit = FindWallKindStyle(kind, preferred);
         if (hit != null) return hit.name;
@@ -631,13 +641,13 @@ public partial class GridSystem : MonoBehaviour
         for (int gx = cx0 + 1; gx <= cx1; gx++)
             for (int cz = cz0; cz <= cz1; cz++)
                 if (TryGetWall(gx, cz, 1, level, out var wall))
-                    return wall.opening == WallOpening.Door
+                    return IsDoorLike(wall.opening)
                         ? "Door blocked: keep it clear."
                         : "Wall overlap: move to one side.";
         for (int gz = cz0 + 1; gz <= cz1; gz++)
             for (int cx = cx0; cx <= cx1; cx++)
                 if (TryGetWall(cx, gz, 0, level, out var wall))
-                    return wall.opening == WallOpening.Door
+                    return IsDoorLike(wall.opening)
                         ? "Door blocked: keep it clear."
                         : "Wall overlap: move to one side.";
 
@@ -1044,7 +1054,9 @@ public partial class GridSystem : MonoBehaviour
             total += wallPrice;
             if (w.opening == WallOpening.Door) total += doorPrice;
             else if (w.opening == WallOpening.Window) total += windowPrice;
+            else if (w.opening == WallOpening.Shoji) total += shojiPrice;
         }
+        total += EdgesCost();
         total += floors.Count * floorPrice;
         total += StairCount * stairPrice;
         total += roofs.Count * roofPricePerCell; // one entry per covered cell
@@ -1294,6 +1306,7 @@ public partial class GridSystem : MonoBehaviour
         stairs.Clear();
         roofs.Clear();
         furniture.Clear();
+        ClearEdges();
     }
 
     // ---- Wall geometry ----
@@ -1567,14 +1580,65 @@ public partial class GridSystem : MonoBehaviour
                 Cube("Glass", new Vector3(0f, midY, 0f), new Vector3(winW, winH, T * 0.3f), glassMaterial);
                 break;
             }
+
+            case WallOpening.Shoji:
+            {
+                // Doorway like a door wall, filled by two sliding paper panels on
+                // offset tracks. Panels lose their colliders: the opening stays walkable.
+                float doorW = cellSize * 0.85f;
+                float sideW = (L - doorW) * 0.5f;
+                Cube("JambL", new Vector3(-(doorW + sideW) * 0.5f, 0f, 0f), new Vector3(sideW, H, T), wallM);
+                Cube("JambR", new Vector3((doorW + sideW) * 0.5f, 0f, 0f), new Vector3(sideW, H, T), wallM);
+                Cube("Lintel", new Vector3(0f, doorHeight * 0.5f, 0f), new Vector3(doorW, H - doorHeight, T), wallM);
+                float panelW = doorW * 0.5f + 0.03f, panelH = doorHeight * 0.98f;
+                float cy = (doorHeight - H) * 0.5f;
+                for (int side = -1; side <= 1; side += 2)
+                    BuildShojiPanel(piece.transform, new Vector3(side * (doorW * 0.25f), cy, side * T * 0.18f),
+                        panelW, panelH, T * 0.22f, accentM);
+                break;
+            }
         }
+    }
+
+    [System.NonSerialized] Material paperMaterial;
+
+    /// <summary>One shoji panel: wooden frame + kumiko lattice over translucent paper.</summary>
+    void BuildShojiPanel(Transform parent, Vector3 center, float w, float h, float d, Material wood)
+    {
+        if (paperMaterial == null) paperMaterial = CreateTransparentMaterial(new Color(0.97f, 0.95f, 0.88f, 0.8f));
+        var panel = new GameObject("ShojiPanel").transform;
+        panel.SetParent(parent, false);
+        panel.localPosition = center;
+
+        void Bar(string n, Vector3 c, Vector3 s, Material m)
+        {
+            var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            b.name = n;
+            Kill(b.GetComponent<Collider>()); // walk-through
+            b.transform.SetParent(panel, false);
+            b.transform.localPosition = c;
+            b.transform.localScale = s;
+            b.GetComponent<MeshRenderer>().sharedMaterial = m;
+        }
+
+        const float stile = 0.045f, rail = 0.06f, kumiko = 0.016f;
+        Bar("Paper", Vector3.zero, new Vector3(w - stile, h - rail, d * 0.3f), paperMaterial);
+        Bar("StileL", new Vector3(-(w - stile) * 0.5f, 0f, 0f), new Vector3(stile, h, d), wood);
+        Bar("StileR", new Vector3((w - stile) * 0.5f, 0f, 0f), new Vector3(stile, h, d), wood);
+        Bar("RailTop", new Vector3(0f, (h - rail) * 0.5f, 0f), new Vector3(w, rail, d), wood);
+        Bar("RailBottom", new Vector3(0f, -(h - rail) * 0.5f, 0f), new Vector3(w, rail * 1.6f, d), wood);
+        float innerW = w - stile * 2f, innerH = h - rail * 2f;
+        for (int i = 1; i <= 2; i++)
+            Bar("KumikoV", new Vector3(-innerW * 0.5f + innerW * i / 3f, 0f, 0f), new Vector3(kumiko, innerH, d * 0.7f), wood);
+        for (int i = 1; i <= 4; i++)
+            Bar("KumikoH", new Vector3(0f, -innerH * 0.5f + innerH * i / 5f, 0f), new Vector3(innerW, kumiko, d * 0.7f), wood);
     }
 
     // Collider fallback for wall models that ship without one. Door walls get
     // jambs + lintel boxes so the doorway stays walkable in first person.
     void AddWallColliders(GameObject model, WallOpening opening, float L, float T, float H)
     {
-        if (opening == WallOpening.Door)
+        if (IsDoorLike(opening))
         {
             float doorW = cellSize * 0.85f;
             float sideW = (L - doorW) * 0.5f;

@@ -47,8 +47,35 @@ public partial class GridSystem
         if (level < 0 || level >= maxLevels || !EdgeInPlot(x, z, dir)) return OutsidePlot;
         if (HasWall(x, z, dir, level))
             return "There's already a wall here. Erase it first, or pick a wall style to repaint it.";
+        if (TryGetEdgePiece(x, z, dir, level, out var low))
+            return "There's a " + EdgeLabel(low.kind) + " on this edge. Erase it first to build a full wall.";
         if (!EdgeHasFloor(x, z, dir, level))
             return "Walls need a floor: lay a floor tile next to this edge first, then build the wall.";
+        return null;
+    }
+
+    public static string EdgeLabel(EdgeKind k) =>
+        k == EdgeKind.HalfWall ? "half-wall" : k == EdgeKind.Railing ? "railing" : "fence";
+
+    /// <summary>New half-wall / railing / fence (catches: outside plot, overlapping,
+    /// no floor; fences only on the ground).</summary>
+    public string EdgeRuleError(EdgeKind kind, int x, int z, int dir, int level)
+    {
+        if (level < 0 || level >= maxLevels || !EdgeInPlot(x, z, dir)) return OutsidePlot;
+        if (HasWall(x, z, dir, level))
+            return "There's already a wall on this edge. Erase it first to put a " + EdgeLabel(kind) + " here.";
+        if (TryGetEdgePiece(x, z, dir, level, out var low))
+            return low.kind == kind
+                ? "There's already a " + EdgeLabel(kind) + " here. Pick a style to repaint it, or Erase it."
+                : "There's a " + EdgeLabel(low.kind) + " on this edge. Erase it first.";
+        if (kind == EdgeKind.Fence)
+        {
+            if (level != 0)
+                return "Fences stand in the yard: build them on the ground floor. Use a railing up here.";
+            return null; // yards have no floor tiles, so fences don't need one
+        }
+        if (!EdgeHasFloor(x, z, dir, level))
+            return "A " + EdgeLabel(kind) + " needs a floor: lay a floor tile next to this edge first.";
         return null;
     }
 
@@ -72,8 +99,9 @@ public partial class GridSystem
         if (level < 0 || level >= maxLevels || !EdgeInPlot(x, z, dir)) return OutsidePlot;
         if (!HasWall(x, z, dir, level))
         {
-            string what = opening == WallOpening.Door ? "A door" : "A window";
-            return what + " needs a wall to sit in. Build a wall on this edge first, then add it.";
+            string what = opening == WallOpening.Door ? "A door"
+                : opening == WallOpening.Shoji ? "A shoji door" : "A window";
+            return what + " needs a full wall to sit in. Build a wall on this edge first, then add it.";
         }
         return null;
     }
