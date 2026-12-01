@@ -14,7 +14,7 @@ using UnityEngine;
 /// </summary>
 public class FeedbackFX : MonoBehaviour
 {
-    public enum Piece { Floor, Wall, Door, Window, Stair, Roof, Furniture }
+    public enum Piece { Floor, Wall, Door, Window, Stair, Roof, Furniture, Shoji, LowEdge, Pillar, Balcony }
 
     [Header("Optional clips (empty = synthesized)")]
     public AudioClip placeClip;
@@ -45,7 +45,9 @@ public class FeedbackFX : MonoBehaviour
     }
 
     const int SampleRate = 44100;
-    AudioClip synthPlace, synthDelete, synthRotate, synthInvalid, synthRestyle;
+    AudioClip synthPlace, synthDelete, synthRotate, synthInvalid, synthRestyle, synthChime, synthUndo;
+    public AudioClip chimeClip; // optional: highlight / milestone chime
+    public AudioClip undoClip;  // optional: undo
     readonly List<AudioSource> voices = new();
     int nextVoice;
     float lastLandSound;
@@ -75,6 +77,8 @@ public class FeedbackFX : MonoBehaviour
         synthRotate = MakeClip("click", 0.12f, SynthClick);
         synthInvalid = MakeClip("buzz", 0.28f, SynthBuzz);
         synthRestyle = MakeClip("swish", 0.30f, SynthSwish);
+        synthChime = MakeClip("chime", 0.9f, SynthChime);
+        synthUndo = MakeClip("rewind", 0.32f, SynthRewind);
 
         for (int i = 0; i < 8; i++)
         {
@@ -117,6 +121,17 @@ public class FeedbackFX : MonoBehaviour
     {
         Play(deleteClip != null ? deleteClip : synthDelete, worldPos, Random.Range(0.95f, 1.08f));
         Puff(worldPos, size, 18, new Color(0.62f, 0.58f, 0.52f, 0.85f));
+    }
+
+    /// <summary>A soft bell for milestones (room enclosed, floor finished, roof done).</summary>
+    public void Chime(Vector3 worldPos, float pitch = 1f) =>
+        Play(chimeClip != null ? chimeClip : synthChime, worldPos, pitch, 0.8f);
+
+    /// <summary>Undo: a quick "rewind" and a cool blue puff.</summary>
+    public void Undone(Vector3 worldPos)
+    {
+        Play(undoClip != null ? undoClip : synthUndo, worldPos, 1f, 0.8f);
+        Puff(worldPos, 1.2f, 14, new Color(0.55f, 0.78f, 1f, 0.85f));
     }
 
     public void Rotated(Vector3 worldPos) =>
@@ -189,6 +204,10 @@ public class FeedbackFX : MonoBehaviour
         Piece.Stair => 0.95f,
         Piece.Roof => 0.75f,
         Piece.Furniture => 1.15f,
+        Piece.Shoji => 1.2f,
+        Piece.LowEdge => 1.3f,
+        Piece.Pillar => 0.85f,
+        Piece.Balcony => 1.05f,
         _ => 1f,
     };
 
@@ -295,6 +314,27 @@ public class FeedbackFX : MonoBehaviour
     }
 
     // Brush swish: band-limited noise sweeping upward.
+    // Two-note bell (a fifth apart) with a slow decay and a touch of shimmer.
+    // Rewind: a soft tone gliding down an octave, then a small tick.
+    static float SynthRewind(float t, float dur, System.Random rng)
+    {
+        float f0 = 900f, f1 = 420f, k = 6f;
+        float phase = 2f * Mathf.PI * (f1 * t + (f0 - f1) * (1f - Mathf.Exp(-k * t)) / k);
+        float glide = Mathf.Sin(phase) * Mathf.Clamp01(t * 150f) * Mathf.Exp(-t * 7f);
+        float t2 = t - 0.2f;
+        float tick = t2 > 0f ? Mathf.Sin(2f * Mathf.PI * 1600f * t2) * Mathf.Exp(-t2 * 120f) * 0.6f : 0f;
+        return glide + tick;
+    }
+
+    static float SynthChime(float t, float dur, System.Random rng)
+    {
+        float a = Mathf.Sin(2f * Mathf.PI * 880f * t) * Mathf.Exp(-t * 4.5f);
+        float t2 = t - 0.11f;
+        float b = t2 > 0f ? Mathf.Sin(2f * Mathf.PI * 1320f * t2) * Mathf.Exp(-t2 * 4f) : 0f;
+        float shimmer = Mathf.Sin(2f * Mathf.PI * 2640f * t) * Mathf.Exp(-t * 9f) * 0.15f;
+        return (a + b * 0.8f + shimmer) * Mathf.Clamp01(t * 400f);
+    }
+
     static float hpPrev, hpOut, swLp;
     static float SynthSwish(float t, float dur, System.Random rng)
     {

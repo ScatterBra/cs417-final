@@ -20,6 +20,13 @@ public partial class GridSystem
         return dir == 0 ? HasFloor(x, z - 1, level) : HasFloor(x - 1, z, level);
     }
 
+    /// <summary>True when a floor tile or balcony deck touches this edge on either side.</summary>
+    public bool EdgeHasDeck(int x, int z, int dir, int level)
+    {
+        if (HasDeck(x, z, level)) return true;
+        return dir == 0 ? HasDeck(x, z - 1, level) : HasDeck(x - 1, z, level);
+    }
+
     /// <summary>True when some staircase on the storey below reaches <paramref name="level"/>.</summary>
     public bool LevelHasStairAccess(int level)
     {
@@ -47,8 +54,123 @@ public partial class GridSystem
         if (level < 0 || level >= maxLevels || !EdgeInPlot(x, z, dir)) return OutsidePlot;
         if (HasWall(x, z, dir, level))
             return "There's already a wall here. Erase it first, or pick a wall style to repaint it.";
+        if (TryGetEdgePiece(x, z, dir, level, out var low))
+            return "There's a " + EdgeLabel(low.kind) + " on this edge. Erase it first to build a full wall.";
         if (!EdgeHasFloor(x, z, dir, level))
             return "Walls need a floor: lay a floor tile next to this edge first, then build the wall.";
+        return null;
+    }
+
+    public static string EdgeLabel(EdgeKind k)
+    {
+        switch (k)
+        {
+            case EdgeKind.HalfWall: return "half-wall";
+            case EdgeKind.Railing: return "railing";
+            case EdgeKind.LowWall: return "low wall";
+            case EdgeKind.FenceGate: return "fence gate";
+            default: return "fence";
+        }
+    }
+
+    /// <summary>True when a fence runs straight on from this edge (either end).</summary>
+    public bool EdgeHasFenceInLine(int x, int z, int dir, int level)
+    {
+        bool Fence(int ex, int ez) => TryGetEdgePiece(ex, ez, dir, level, out var e) && e.kind == EdgeKind.Fence;
+        return dir == 0 ? Fence(x - 1, z) || Fence(x + 1, z) : Fence(x, z - 1) || Fence(x, z + 1);
+    }
+
+    /// <summary>New half-wall / railing / fence (catches: outside plot, overlapping,
+    /// no floor; fences only on the ground).</summary>
+    public string EdgeRuleError(EdgeKind kind, int x, int z, int dir, int level)
+    {
+        if (level < 0 || level >= maxLevels || !EdgeInPlot(x, z, dir)) return OutsidePlot;
+        if (HasWall(x, z, dir, level))
+            return "There's already a wall on this edge. Erase it first to put a " + EdgeLabel(kind) + " here.";
+        if (TryGetEdgePiece(x, z, dir, level, out var low))
+            return low.kind == kind
+                ? "There's already a " + EdgeLabel(kind) + " here. Pick a style to repaint it, or Erase it."
+                : "There's a " + EdgeLabel(low.kind) + " on this edge. Erase it first.";
+        if (kind == EdgeKind.Fence || kind == EdgeKind.FenceGate)
+        {
+            if (level != 0)
+                return "Fences stand in the yard: build them on the ground floor. Use a railing up here.";
+            if (kind == EdgeKind.FenceGate && !EdgeHasFenceInLine(x, z, dir, level))
+                return "A gate hangs in a fence: build a fence segment right next to this edge, in line with it, first.";
+            return null; // yards have no floor tiles, so fences don't need one
+        }
+        if (!EdgeHasDeck(x, z, dir, level))
+            return "A " + EdgeLabel(kind) + " needs a floor or balcony next to this edge. Lay one first.";
+        return null;
+    }
+
+    /// <summary>New pillar on a grid point (catches: outside plot, overlapping,
+    /// nothing to stand on).</summary>
+    public string PillarRuleError(int x, int z, int level)
+    {
+        if (level < 0 || level >= maxLevels || x < 0 || x > width || z < 0 || z > height) return OutsidePlot;
+        if (HasPillar(x, z, level)) return "There's already a pillar here. Pick a style to repaint it, or Erase it.";
+        if (level > 0 && !HasDeck(x, z, level) && !HasDeck(x - 1, z, level)
+            && !HasDeck(x, z - 1, level) && !HasDeck(x - 1, z - 1, level))
+            return "Pillars need something to stand on: lay a floor tile or balcony next to this point first.";
+        return null; // on the ground a pillar can stand in the yard
+    }
+
+    /// <summary>New engawa / split-level floor (catches: outside plot, overlapping,
+    /// engawa off the floor edge, split level with no floor, blocked stairs).</summary>
+    public string PlatformRuleError(PlatformKind kind, int x, int z, int level)
+    {
+        if (level < 0 || level >= maxLevels || !CellInPlot(x, z)) return OutsidePlot;
+        if (TryGetPlatform(x, z, level, out var existing))
+            return existing.kind == kind
+                ? "There's already a " + PlatformLabel(kind) + " here. Pick a style to repaint it, or Erase it."
+                : "There's a " + PlatformLabel(existing.kind) + " on this cell. Erase it first.";
+        if (kind == PlatformKind.Engawa)
+        {
+            if (level != 0)
+                return "An engawa is a ground-floor veranda. Use a balcony on upper floors.";
+            if (HasFloor(x, z, level))
+                return "This cell is indoors. An engawa runs outside, along the edge of the floor.";
+            if (!CellTouchesFloor(x, z, level))
+                return "An engawa needs a floor edge: put it right next to a floor tile of the house.";
+            return null;
+        }
+        if (!HasFloor(x, z, level))
+            return "A split-level floor is raised on a floor tile. Lay a floor tile here first.";
+        if (HasStair(x, z, level) || (level > 0 && HasStair(x, z, level - 1)))
+            return "Blocked stairs: a raised floor here would block the staircase. Pick another cell.";
+        return null;
+    }
+
+    /// <summary>New skylight / chimney (catches: outside plot, overlapping, no roof).</summary>
+    public string FixtureRuleError(RoofFixtureKind kind, int x, int z, int level)
+    {
+        if (level < 0 || level >= maxLevels || !CellInPlot(x, z)) return OutsidePlot;
+        string label = FixtureLabel(kind);
+        if (TryGetFixture(x, z, level, out var existing))
+            return existing.kind == kind
+                ? "There's already a " + label + " here. Pick a style to repaint it, or Erase it."
+                : "There's a " + FixtureLabel(existing.kind) + " on this roof cell. Erase it first.";
+        if (!CellHasRoof(x, z, level))
+            return "A " + label + " sits in a roof: put a roof over this cell first "
+                 + "(stay on this level and use the Roof tool).";
+        return null;
+    }
+
+    /// <summary>New balcony deck (catches: ground level, outside plot, overlapping,
+    /// blocked stairs, balcony with no pillar).</summary>
+    public string BalconyRuleError(int x, int z, int level)
+    {
+        if (level <= 0)
+            return "Balconies hang off upper floors. Go up a level (Level Up), or use floor tiles on the ground.";
+        if (level >= maxLevels || !CellInPlot(x, z)) return OutsidePlot;
+        if (HasBalcony(x, z, level)) return "There's already a balcony here. Pick a style to repaint it, or Erase it.";
+        if (HasFloor(x, z, level)) return "This cell is already indoors (it has a floor tile). Balconies go outside the walls.";
+        if (HasStair(x, z, level - 1))
+            return "That's the stairwell: a balcony here would block the stairs. Leave this opening clear.";
+        if (!CellHasPillarBelow(x, z, level))
+            return "Balconies need pillars: put a pillar on " + Storey(level - 1)
+                 + " at one of this cell's corners first.";
         return null;
     }
 
@@ -58,6 +180,8 @@ public partial class GridSystem
     {
         if (level < 0 || level >= maxLevels || !CellInPlot(x, z)) return OutsidePlot;
         if (HasFloor(x, z, level)) return "This tile is already floored. Pick a floor style to repaint it.";
+        if (HasBalcony(x, z, level)) return "There's a balcony on this cell. Erase it first to lay a floor here.";
+        if (HasEngawa(x, z, level)) return "There's an engawa on this cell. Erase it first to lay a floor here.";
         if (level > 0 && HasStair(x, z, level - 1))
             return "That's the stairwell: a floor here would block the stairs. Leave this opening clear.";
         if (!LevelHasStairAccess(level))
@@ -72,8 +196,9 @@ public partial class GridSystem
         if (level < 0 || level >= maxLevels || !EdgeInPlot(x, z, dir)) return OutsidePlot;
         if (!HasWall(x, z, dir, level))
         {
-            string what = opening == WallOpening.Door ? "A door" : "A window";
-            return what + " needs a wall to sit in. Build a wall on this edge first, then add it.";
+            string what = OpeningLabel(opening);
+            what = (what.StartsWith("a") ? "An " : "A ") + what;
+            return what + " needs a full wall to sit in. Build a wall on this edge first, then add it.";
         }
         return null;
     }
