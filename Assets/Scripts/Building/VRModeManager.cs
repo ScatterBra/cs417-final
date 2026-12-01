@@ -235,6 +235,7 @@ public class VRModeManager : MonoBehaviour
 
     void Update()
     {
+        if (GameUI.StudioOpen) return;
         if (menu.WasPressedThisFrame() && walk != null && (bm == null || bm.SessionStarted))
             walk.Toggle(); // WalkController calls back into BeginWalk / BeginTabletop
 
@@ -333,6 +334,23 @@ public class VRModeManager : MonoBehaviour
             rt.localRotation = Quaternion.Euler(uiPitch, uiYaw, 0f);
             if (canvasGo.GetComponent<TrackedDeviceGraphicRaycaster>() == null)
                 canvasGo.AddComponent<TrackedDeviceGraphicRaycaster>();
+
+            // Submit and client-choice controls share the wrist panel in VR.
+            var brief = FindFirstObjectByType<ClientBriefPanel>();
+            if (brief != null && brief.Canvas != null)
+            {
+                var panel = (RectTransform)brief.Canvas.transform;
+                panel.SetParent(rt, false);
+                panel.anchorMin = Vector2.zero;
+                panel.anchorMax = Vector2.one;
+                panel.offsetMin = panel.offsetMax = Vector2.zero;
+                panel.localScale = Vector3.one;
+                brief.Canvas.worldCamera = xrCam;
+                brief.Canvas.overrideSorting = true;
+                brief.Canvas.sortingOrder = 50;
+                if (panel.GetComponent<TrackedDeviceGraphicRaycaster>() == null)
+                    panel.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
+            }
         }
 
         var es = EventSystem.current;

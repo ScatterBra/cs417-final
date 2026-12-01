@@ -1,0 +1,103 @@
+{
+  "levels": [
+    {
+      "name": "Tutorial",
+      "blurb": "Learn the tools one by one",
+      "difficulty": 0,
+      "tutorial": true,
+      "goals": {
+        "comfort": 2,
+        "utility": 2,
+        "design": 0,
+        "trendiness": 0
+      }
+    },
+    {
+      "name": "First Client",
+      "blurb": "A small single-storey home",
+      "difficulty": 0,
+      "tutorial": false,
+      "goals": {
+        "comfort": 4,
+        "utility": 5,
+        "design": 0,
+        "trendiness": 0
+      }
+    },
+    {
+      "name": "Growing Family",
+      "blurb": "More rooms, maybe a second floor",
+      "difficulty": 1,
+      "tutorial": false,
+      "goals": {
+        "comfort": 8,
+        "utility": 10,
+        "design": 0,
+        "trendiness": 0
+      }
+    },
+    {
+      "name": "Sunlit Living",
+      "blurb": "Rooms that face the light",
+      "difficulty": 2,
+      "tutorial": false,
+      "goals": {
+        "comfort": 0,
+        "utility": 8,
+        "design": 10,
+        "trendiness": 0
+      }
+    },
+    {
+      "name": "Dream House",
+      "blurb": "Three floors, tight budget",
+      "difficulty": 3,
+      "tutorial": false,
+      "goals": {
+        "comfort": 0,
+        "utility": 0,
+        "design": 14,
+        "trendiness": 12
+      }
+    },
+    {
+      "name": "Reading Retreat",
+      "client": "The Librarian",
+      "blurb": "A quiet home for a book collector",
+      "difficulty": 1,
+      "budget": 85000,
+      "goals": {
+        "comfort": 15,
+        "utility": 13,
+        "design": 0,
+        "trendiness": 0
+      }
+    },
+    {
+      "name": "Gallery Loft",
+      "client": "The Ceramic Artist",
+      "blurb": "A studio that doubles as a gallery",
+      "difficulty": 2,
+      "budget": 92000,
+      "goals": {
+        "comfort": 0,
+        "utility": 0,
+        "design": 20,
+        "trendiness": 14
+      }
+    },
+    {
+      "name": "Family Reunion",
+      "client": "The Host Family",
+      "blurb": "Room for three generations",
+      "difficulty": 3,
+      "budget": 110000,
+      "goals": {
+        "comfort": 18,
+        "utility": 20,
+        "design": 10,
+        "trendiness": 0
+      }
+    }
+  ]
+}

@@ -20,3 +20,9 @@ MonoBehaviour:
   price: 1500
   roomHint: dining
   category: 3
+  stats:
+    comfort: 1
+    utility: 3
+    design: 2
+    trendiness: 1
+  unlockXP: 0

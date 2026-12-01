@@ -244,7 +244,7 @@ public class FeedbackFX : MonoBehaviour
         src.minDistance = fullVolumeDistance;
         src.maxDistance = fullVolumeDistance * 12f;
         src.pitch = pitch;
-        src.volume = volume * vol;
+        src.volume = volume * vol * StudioAudio.Gain(StudioChannel.Effects);
         src.clip = clip;
         src.Play();
     }

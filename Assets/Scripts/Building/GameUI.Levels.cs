@@ -27,23 +27,23 @@ public partial class GameUI
         levelSelect.offsetMin = levelSelect.offsetMax = Vector2.zero;
         go.GetComponent<Image>().color = new Color(0.05f, 0.06f, 0.08f, 0.45f); // dims the title/buttons behind
 
-        var title = MakeLabel(levelSelect, "STORY MODE", 52, new Vector2(0f, 250f), new Vector2(1200f, 70f));
+        var title = MakeLabel(levelSelect, "STORY MODE", 52, new Vector2(0f, 310f), new Vector2(1200f, 70f));
         title.fontStyle = FontStyles.Bold;
         title.characterSpacing = 6f;
-        var sub = MakeLabel(levelSelect, "Choose a level", 24, new Vector2(0f, 196f), new Vector2(1200f, 34f), fontSerif);
+        var sub = MakeLabel(levelSelect, "Choose a level", 24, new Vector2(0f, 252f), new Vector2(1200f, 34f), fontSerif);
         sub.color = new Color(1f, 1f, 1f, 0.75f);
 
         var levels = MissionManager.Levels;
-        const float w = 230f, h = 300f, gap = 22f;
-        float total = levels.Length * w + (levels.Length - 1) * gap;
+        const float w = 230f, h = 300f;
         for (int i = 0; i < levels.Length; i++)
         {
             int index = i;
-            float x = -total * 0.5f + w * 0.5f + i * (w + gap);
-            levelCards.Add(BuildLevelCard(levelSelect, levels[i], i, new Vector2(x, -10f), new Vector2(w, h), () => StartLevel(index)));
+            float x = (i % 4 - 1.5f) * 216f;
+            float y = 88f - (i / 4) * 254f;
+            levelCards.Add(BuildLevelCard(levelSelect, levels[i], i, new Vector2(x, y), new Vector2(w, h), () => StartLevel(index)));
         }
 
-        MakePillButton(levelSelect, "BACK", new Vector2(0f, -250f), new Vector2(220f, 64f), () => SetLevelSelectVisible(false));
+        MakePillButton(levelSelect, "BACK", new Vector2(0f, -345f), new Vector2(220f, 64f), () => SetLevelSelectVisible(false));
         go.SetActive(false);
     }
 
@@ -61,6 +61,7 @@ public partial class GameUI
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = pos;
         rt.sizeDelta = size;
+        rt.localScale = Vector3.one * 0.8f;
         go.GetComponent<Button>().onClick.AddListener(onClick);
 
         var oGo = new GameObject("Outline", typeof(Image));
@@ -143,9 +144,11 @@ public partial class GameUI
     void StartLevel(int index)
     {
         SetLevelSelectVisible(false);
+        if (clientBrief != null) clientBrief.SetVerdict(null, false, false);
         menuPanel.gameObject.SetActive(false);
         if (bm != null) bm.BeginSession(false, index);
         if (mission != null) mission.BeginLevel(index);
+        studioAudio.SetStage(mission.CareerXP);
         var def = MissionManager.Levels[index];
         if (def.tutorial && bm != null && !bm.LastSessionRestored) ResetTutorialProgress(); // fresh tutorial
         ShowToast(def.tutorial
@@ -163,6 +166,14 @@ public partial class GameUI
             return;
         }
         int next = mission.LevelIndex + 1;
+        if (next + 1 < MissionManager.Levels.Length) OpenRouteChoice(next);
+        else AcceptJob(next);
+    }
+
+    void AcceptJob(int next)
+    {
+        CloseStudio();
+        ShowBrief(false);
         if (walkCtrl != null && walkCtrl.Walking) walkCtrl.Toggle();
         if (bm != null) bm.EndSession();
         StartLevel(next);

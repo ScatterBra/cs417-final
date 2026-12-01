@@ -196,12 +196,13 @@ public class BuildManager : MonoBehaviour
 
     /// <summary>Enter story or free mode from the main menu; each mode keeps its
     /// own building saves. Story levels (storyLevel >= 0) each get their own slots.</summary>
-    public void BeginSession(bool freeMode, int storyLevel = -1)
+    public void BeginSession(bool freeMode, int storyLevel = -1, int workshopSlot = -1)
     {
         FreeMode = freeMode;
         string story = storyLevel >= 0 ? "story_L" + storyLevel : "story";
-        saveSlot = freeMode ? "building_free" : "building_" + story;
-        autoSlot = freeMode ? "autosave_free" : "autosave_" + story;
+        string slot = workshopSlot >= 0 ? "workshop_" + workshopSlot : freeMode ? "free" : story;
+        saveSlot = "building_" + slot;
+        autoSlot = "autosave_" + slot;
         LastSessionRestored = grid != null && BuildingSerializer.LoadFromFile(grid, autoSlot);
         // level 1 inherits the single story autosave from before levels existed
         if (!LastSessionRestored && storyLevel == 1 && grid != null)
@@ -248,7 +249,7 @@ public class BuildManager : MonoBehaviour
     /// mode has neither). Null when both the money and the materials still fit.</summary>
     string BudgetError(int addCost, string what, GridSystem.MaterialBill bill = default)
     {
-        if (grid == null || mission == null || !mission.StoryActive || mission.Current == null)
+        if (grid == null || mission == null || !mission.HasBrief || mission.Current == null)
             return null;
         if (addCost > 0)
         {
@@ -365,7 +366,7 @@ public class BuildManager : MonoBehaviour
     {
         if (tool == Tool.Furniture && selectedFurniture != null && hasPendingFurn)
         {
-            string error = grid.GetFurniturePlacementError(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel);
+            string error = FurniturePlacementError(pendingSx, pendingSz);
             if (error == null)
             {
                 grid.PlaceFurniture(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel);
@@ -416,7 +417,7 @@ public class BuildManager : MonoBehaviour
         {
             var fpt = GridSystem.FurnFootprint(selectedFurniture, furnRot);
             float s = grid.SubCell;
-            bool ok = grid.CanPlaceFurniture(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel);
+            bool ok = FurniturePlacementError(pendingSx, pendingSz) == null;
             Vector3 center = grid.transform.TransformPoint(new Vector3(
                 pendingSx * s + fpt.x * 0.5f,
                 grid.LevelBaseY(currentLevel) + 0.12f + selectedFurniture.size.y * 0.5f,
@@ -431,8 +432,20 @@ public class BuildManager : MonoBehaviour
         }
     }
 
+    public bool WorkshopMode => mission != null && mission.IsWorkshop;
+    public int FurnitureXP => mission != null && mission.StoryActive ? mission.CareerXP : 0;
+    public bool FurnitureUnlocked(FurnitureItem item) => mission == null || mission.CanBuy(item);
+
+    string FurniturePlacementError(int sx, int sz)
+    {
+        if (!FurnitureUnlocked(selectedFurniture)) return $"Requires {selectedFurniture.unlockXP} career XP.";
+        return grid.GetFurniturePlacementError(selectedFurniture, sx, sz, furnRot, currentLevel)
+            ?? BudgetError(selectedFurniture.price, selectedFurniture.DisplayName);
+    }
+
     public void SelectFurniture(FurnitureItem item)
     {
+        if (item == null || !FurnitureUnlocked(item)) return;
         // A new catalog choice starts a fresh preview, never confirms the old footprint.
         hasPendingFurn = false;
         HideGhost();
@@ -486,7 +499,7 @@ public class BuildManager : MonoBehaviour
         {
             if (!SessionStarted || !ShowPlacementControls || tool != Tool.Furniture || grid == null) return "";
             if (!hasPendingFurn) return "Tap a location to preview furniture.";
-            return grid.GetFurniturePlacementError(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel)
+            return FurniturePlacementError(pendingSx, pendingSz)
                 ?? "Ready: rotate or confirm placement.";
         }
     }
@@ -577,7 +590,7 @@ public class BuildManager : MonoBehaviour
 
     void Update()
     {
-        if (!SessionStarted) return; // main menu is up
+        if (!SessionStarted || GameUI.StudioOpen) return;
         if (TourCamera.Active) // the tour owns the camera: no building meanwhile
         {
             floorDragging = false;
@@ -1280,7 +1293,7 @@ public class BuildManager : MonoBehaviour
                     int sx = Mathf.RoundToInt((lp.x - fpt.x * 0.5f) / s);
                     int sz = Mathf.RoundToInt((lp.z - fpt.y * 0.5f) / s);
                     grid.SnapFurnitureToWall(selectedFurniture, ref sx, ref sz, furnRot, currentLevel);
-                    bool ok = grid.CanPlaceFurniture(selectedFurniture, sx, sz, furnRot, currentLevel);
+                    bool ok = FurniturePlacementError(sx, sz) == null;
                     Vector3 center = grid.transform.TransformPoint(new Vector3(
                         sx * s + fpt.x * 0.5f,
                         grid.LevelBaseY(currentLevel) + 0.12f + selectedFurniture.size.y * 0.5f,

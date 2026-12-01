@@ -9,8 +9,11 @@ public class Brief
 {
     public string title;
     public string persona;
+    // Derived from the selected level, including for saves from before furniture goals.
+    [System.NonSerialized] public FurnitureStats furnitureGoals;
     public int budget;
     public int maxLevels;
+    public bool requireLayout; // custom briefs can make room and storey choices mandatory
     public List<RoomRequirement> requiredRooms = new List<RoomRequirement>();
     public List<LightingRequirement> lighting = new List<LightingRequirement>();
     public List<string> special = new List<string>();

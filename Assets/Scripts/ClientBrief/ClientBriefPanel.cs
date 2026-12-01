@@ -401,10 +401,10 @@ public class ClientBriefPanel : MonoBehaviour
 
     /// <summary>Points a requirement earned, shown at the right end of its row
     /// (e.g. "15/15"), so the score can be read line by line.</summary>
-    public void SetRequirementPoints(int index, int points, int maxPoints)
+    public void SetRequirementPoints(int index, int points, int maxPoints, string progress = null)
     {
         if (index < 0 || index >= rowPoints.Count) return;
-        rowPoints[index] = points + "/" + maxPoints;
+        rowPoints[index] = progress ?? (points + "/" + maxPoints);
         Refresh();
     }
 

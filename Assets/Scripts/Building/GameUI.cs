@@ -198,7 +198,7 @@ public partial class GameUI : MonoBehaviour
         // Brief holds the job's live checklist, score and the Submit button (story);
         // in free mode it opens the Client Brief panel's own client list
         briefIconBtn = MakeIconButton(filePanel, "Brief", new Vector2(159f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
-        MakeIconButton(filePanel, "Menu", new Vector2(265f, 0f), new Vector2(48f, 48f), ReturnToMenu);
+        MakeIconButton(filePanel, "Menu", new Vector2(265f, 0f), new Vector2(48f, 48f), OpenPause);
 
         BuildMissionPanels(root);
         BuildInspectPanel(root); // View-mode piece stats
@@ -273,7 +273,7 @@ public partial class GameUI : MonoBehaviour
         {
             // the dynamic canvas draws above the main menu, so blank it there
             bool menuOpen = menuPanel != null && menuPanel.gameObject.activeSelf;
-            if (!menuOpen && mission != null && mission.StoryActive && mission.Current != null && bm.grid != null)
+            if (!menuOpen && mission != null && mission.HasBrief && mission.Current != null && bm.grid != null)
             {
                 int cost = bm.grid.ComputeTotalCost();
                 budgetText.text = "$ " + cost.ToString("N0") + " / " + mission.Current.budget.ToString("N0");
@@ -290,7 +290,7 @@ public partial class GameUI : MonoBehaviour
         UpdateMilestones(); // scoreboard, ambient alerts, achievements, secret
 
         // free mode hides mission buttons
-        bool story = mission != null && mission.StoryActive;
+        bool story = mission != null && mission.HasBrief;
         foreach (var go in storyOnlyButtons)
             if (go.activeSelf != story) go.SetActive(story);
 
@@ -502,6 +502,7 @@ public partial class GameUI : MonoBehaviour
         menuMainItems.Add(storyBtn.gameObject);
         menuMainItems.Add(freeBtn.gameObject);
         menuMainItems.Add(quitBtn.gameObject);
+        BuildStudioMenu();
         BuildLevelSelect(menuPanel); // story levels, side by side
 
         StartCoroutine(CaptureMenuBackdrop());
@@ -521,6 +522,7 @@ public partial class GameUI : MonoBehaviour
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = anchoredPos;
         rt.sizeDelta = size;
+        go.GetComponent<Button>().onClick.AddListener(() => studioAudio?.Tap());
         go.GetComponent<Button>().onClick.AddListener(onClick);
 
         var oGo = new GameObject("Outline", typeof(Image));
@@ -693,7 +695,7 @@ public partial class GameUI : MonoBehaviour
         if (clientBrief == null) return;
         if (show)
         {
-            bool story = mission != null && mission.StoryActive && mission.Current != null;
+            bool story = mission != null && mission.HasBrief && mission.Current != null;
             if (story) RefreshJobBrief(); else clientBrief.ClearExternalBrief();
             if (historyPanel != null) historyPanel.gameObject.SetActive(false); // same corner as the history
         }
@@ -711,11 +713,13 @@ public partial class GameUI : MonoBehaviour
         var results = RuleChecker.Check(bm.grid, mission.Current, out int score, out int max);
         var lines = new List<string>();
         foreach (var r in results) lines.Add(r.item);
-        clientBrief.ShowExternalBrief(mission.Current.title, lines, mission.Current.special);
+        var notes = new List<string>(mission.Current.special);
+        if (mission.StoryActive) notes.Add($"Pass with money left. Each ${MissionManager.BudgetPerXP} saved earns 1 XP (rounded up). Replays pay only the improvement.");
+        clientBrief.ShowExternalBrief(mission.Current.title, lines, notes);
         for (int i = 0; i < results.Count; i++)
         {
             clientBrief.SetRequirementMet(i, results[i].pass);
-            clientBrief.SetRequirementPoints(i, results[i].points, results[i].maxPoints); // so the score adds up row by row
+            clientBrief.SetRequirementPoints(i, results[i].points, results[i].maxPoints, results[i].progress); // so the score adds up row by row
         }
         clientBrief.SetScore(score, max);
         briefCheckAt = Time.unscaledTime + 1f;
@@ -725,7 +729,7 @@ public partial class GameUI : MonoBehaviour
     void UpdateJobBrief()
     {
         if (clientBrief == null || !clientBrief.Visible || Time.unscaledTime < briefCheckAt) return;
-        if (mission != null && mission.StoryActive && mission.Current != null) RefreshJobBrief();
+        if (mission != null && mission.HasBrief && mission.Current != null) RefreshJobBrief();
     }
 
     /// <summary>The brief's Submit button: score the house, then show the client's
@@ -754,12 +758,23 @@ public partial class GameUI : MonoBehaviour
 
     void ScoreSubmission()
     {
+        int previousXP = mission.CareerXP;
         mission.Submit();
-        bool passed = mission.lastMaxScore > 0 && mission.lastScore >= mission.lastMaxScore * 0.6f;
+        bool passed = mission.LastPassed;
         RefreshJobBrief(); // ticks + score from the same check
         clientBrief.SetVerdict(mission.VerdictText(), passed, mission.HasNextLevel);
-        ShowToast((passed ? "Passed! " : "Not yet: ") + mission.lastScore + " / " + mission.lastMaxScore
-                  + (passed ? "" : ". You need 60% to pass"));
+        if (mission.IsWorkshop)
+        {
+            ShowToast(mission.VerdictText());
+            return;
+        }
+        if (passed)
+        {
+            if (furnitureCatalog != null) furnitureCatalog.RefreshIfOpen();
+            studioAudio.SetStage(mission.CareerXP);
+            ShowCareerResult(previousXP);
+        }
+        else ShowToast(mission.VerdictText());
     }
 
     void InitializeFurnitureCatalog(Transform root)
@@ -1058,6 +1073,7 @@ public partial class GameUI : MonoBehaviour
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = anchoredPos;
         rt.sizeDelta = size;
+        go.GetComponent<Button>().onClick.AddListener(() => studioAudio?.Tap());
         go.GetComponent<Button>().onClick.AddListener(onClick);
         var txt = MakeLabel(go.transform, label, 24, Vector2.zero, size, face);
         txt.raycastTarget = false;

@@ -141,7 +141,8 @@ public class InteriorDecorationCatalog : MonoBehaviour
         int pages = Mathf.Max(1, Mathf.CeilToInt(filteredFurniture.Count / (float)CatalogPageSize));
         catalogPage = Mathf.Clamp(catalogPage, 0, pages - 1);
         catalogSortLabel.text = catalogSortByPrice ? "Sort: Price" : "Sort: Name";
-        catalogPageLabel.text = $"{filteredFurniture.Count} items   |   {catalogPage + 1} / {pages}";
+        string xp = bm.WorkshopMode ? "   |   Workshop: all items" : bm.FreeMode ? "" : $"   |   {bm.FurnitureXP} XP";
+        catalogPageLabel.text = $"{filteredFurniture.Count} items   |   {catalogPage + 1} / {pages}{xp}";
         catalogPrevious.interactable = catalogPage > 0;
         catalogNext.interactable = catalogPage + 1 < pages;
         foreach (var (category, image) in categoryButtons)
@@ -158,7 +159,9 @@ public class InteriorDecorationCatalog : MonoBehaviour
                 new Vector2(-246f + slot % 3 * 246f, 45f - slot / 3 * 90f), new Vector2(236f, 82f));
             card.name = "Item_" + item.name;
             var select = ui.MakeButton(card, "", new Vector2(-36f, 0f), new Vector2(158f, 78f), () => ChooseFurniture(item));
+            bool available = bm.FurnitureUnlocked(item);
             select.name = "Select_" + item.name;
+            select.interactable = available;
             var swatch = GameUI.MakePanel(select.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                 new Vector2(5f, 0f), new Vector2(5f, 64f));
             swatch.GetComponent<Image>().color = item.color;
@@ -170,12 +173,16 @@ public class InteriorDecorationCatalog : MonoBehaviour
             title.textWrappingMode = TextWrappingModes.NoWrap;
             title.overflowMode = TextOverflowModes.Ellipsis;
             title.raycastTarget = false;
-            var details = ui.MakeLabel(select.transform, $"${item.price:N0}\n{item.size.x:0.##} x {item.size.z:0.##} m",
-                14, new Vector2(6f, -16f), new Vector2(138f, 40f));
+            string price = available ? $"${item.price:N0}" : $"Unlock: {item.unlockXP} XP";
+            var stats = item.stats;
+            var details = ui.MakeLabel(select.transform,
+                $"{price}\nComfort {stats.comfort} / Utility {stats.utility}\nDesign {stats.design} / Trend {stats.trendiness}",
+                13, new Vector2(6f, -12f), new Vector2(146f, 51f));
             details.raycastTarget = false;
             bool pinned = pinnedFurniture.Contains(item);
             var pin = ui.MakeButton(card, pinned ? "Unpin" : "Pin", new Vector2(82f, 0f), new Vector2(64f, 58f),
                 () => ToggleFurniturePin(item));
+            pin.interactable = available || pinned;
             pin.GetComponentInChildren<TMP_Text>().fontSize = 15;
             pin.GetComponent<Image>().color = pinned ? GameUI.AccentColor : GameUI.ButtonColor;
         }
@@ -218,6 +225,7 @@ public class InteriorDecorationCatalog : MonoBehaviour
             var button = ui.MakeButton(quickBar, item.DisplayName, new Vector2(-298f + i * 146f, 0f),
                 new Vector2(138f, 52f), () => ChooseFurniture(item), fontSerif);
             button.name = "Quick_" + item.name;
+            button.interactable = bm.FurnitureUnlocked(item);
             var label = button.GetComponentInChildren<TMP_Text>();
             label.enableAutoSizing = true;
             label.fontSizeMin = 13;
@@ -228,6 +236,7 @@ public class InteriorDecorationCatalog : MonoBehaviour
 
     void ChooseFurniture(FurnitureItem item)
     {
+        if (!bm.FurnitureUnlocked(item)) return;
         bm.SelectFurniture(item);
         catalogBody.gameObject.SetActive(false);
         ui.ShowToast(item.DisplayName + ": tap to preview.");
@@ -242,6 +251,13 @@ public class InteriorDecorationCatalog : MonoBehaviour
         }
     }
 
+    public void RefreshIfOpen()
+    {
+        if (catalogPanel == null || !catalogPanel.gameObject.activeSelf) return;
+        RefreshCatalog();
+        RefreshQuickBar();
+    }
+
     public void ToggleVisible()
     {
         if (catalogPanel == null) return;
@@ -252,6 +268,10 @@ public class InteriorDecorationCatalog : MonoBehaviour
     {
         if (catalogPanel == null) return;
         catalogPanel.gameObject.SetActive(visible);
-        if (visible) catalogBody.gameObject.SetActive(true);
+        if (visible)
+        {
+            catalogBody.gameObject.SetActive(true);
+            RefreshIfOpen();
+        }
     }
 }
