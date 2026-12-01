@@ -7,16 +7,17 @@ using UnityEngine.UI;
 /// Structure tutorial (TDD 1j pop-up tutorials, 1k tutorial progression), active
 /// only in the Tutorial story level.
 /// <para>Progression: at first only the Floor tool is open; Walls,
-/// Doors/Windows, Stairs and the Roof (with everything else) unlock one by one as
-/// the player builds. The stage only ever moves forward and is kept in PlayerPrefs.</para>
-/// <para>Pop-ups: the first time Floor / Wall / Door / Stair / Roof is picked, a
-/// card explains it. Each card shows once (PlayerPrefs).</para>
+/// Doors/Windows, Stairs, the Roof and finally Pillars/Balconies (with everything
+/// else) unlock one by one as the player builds. The stage only ever moves forward
+/// and is kept in PlayerPrefs.</para>
+/// <para>Pop-ups: the first time Floor / Wall / Door / Stair / Roof / Pillar /
+/// Balcony / Erase is picked, a card explains it. Each card shows once (PlayerPrefs).</para>
 /// </summary>
 public partial class GameUI
 {
     const string StagePref = "uikea_tutorial_stage";
     const string SeenPrefix = "uikea_tutorial_seen_";
-    const int StageDone = 4;
+    const int StageDone = 5;
 
     // stage -> what the next unlock needs (shown when a locked tool is clicked)
     static readonly string[] UnlockHints =
@@ -24,7 +25,8 @@ public partial class GameUI
         "Lay 4 floor tiles to unlock walls.",
         "Build 4 walls to unlock doors and windows.",
         "Put a door in a wall to unlock stairs.",
-        "Close a room with walls to unlock the roof and everything else.",
+        "Close a room with walls to unlock the roof.",
+        "Put a roof on the house to unlock pillars, balconies and everything else.",
     };
 
     static readonly (string title, string body)[] UnlockCards =
@@ -32,7 +34,8 @@ public partial class GameUI
         ("Walls unlocked", "Walls stand on cell edges next to floor tiles."),
         ("Doors & windows unlocked", "Cut doors and windows into the walls you have built."),
         ("Stairs unlocked", "Stairs lead up to the next floor."),
-        ("Roof unlocked", "Your room is closed: put a roof on it. Pillars, balconies and furniture are open too."),
+        ("Roof unlocked", "Your room is closed: put a roof on it."),
+        ("Pillars & balconies unlocked", "The house is covered. Pillars hold up balconies; verandas, split-level floors and furniture are open too."),
     };
 
     int tutorialStage = -1;
@@ -55,7 +58,7 @@ public partial class GameUI
     void ResetTutorialProgress()
     {
         TutorialStage = 0;
-        foreach (var key in new[] { "Floor", "Wall", "Door", "Stair", "Roof" })
+        foreach (var key in PopupKeys)
             PlayerPrefs.DeleteKey(SeenPrefix + key);
         PlayerPrefs.Save();
         lastToolSeen = (BuildManager.Tool)(-1);
@@ -79,7 +82,8 @@ public partial class GameUI
             case BuildManager.Tool.Door:
             case BuildManager.Tool.Window: return 2;
             case BuildManager.Tool.Stair: return 3;
-            default: return StageDone; // roof, pillar, balcony, furniture
+            case BuildManager.Tool.Roof: return 4;
+            default: return StageDone; // pillar, balcony group, furniture
         }
     }
 
@@ -100,7 +104,8 @@ public partial class GameUI
             case 0: next = g.FloorCount >= 4; break;
             case 1: next = g.WallCount >= 4; break;
             case 2: next = g.EnumerateWalls().Any(w => GridSystem.IsDoorLike(w.opening)); break;
-            default: next = g.CanPlaceAutoRoof(1); break; // a closed ring on the ground floor
+            case 3: next = g.CanPlaceAutoRoof(1) || g.RoofCount > 0; break; // a closed ring on the ground floor
+            default: next = g.RoofCount > 0; break;
         }
         if (!next) return;
 
@@ -113,7 +118,8 @@ public partial class GameUI
             1 => BuildManager.Tool.Wall,
             2 => BuildManager.Tool.Door,
             3 => BuildManager.Tool.Stair,
-            _ => BuildManager.Tool.Roof,
+            4 => BuildManager.Tool.Roof,
+            _ => BuildManager.Tool.Pillar,
         };
         flashUntil = Time.unscaledTime + 2.5f;
     }
@@ -136,10 +142,15 @@ public partial class GameUI
 
     // ---- pop-ups (1j) ------------------------------------------------------------------
 
+    static readonly string[] PopupKeys = { "Floor", "Wall", "Door", "Stair", "Roof", "Pillar", "Balcony", "Erase" };
+
     static string PopupKeyOf(BuildManager.Tool t)
     {
         switch (ToolbarGroupOf(t))
         {
+            case BuildManager.Tool.Pillar: return "Pillar";
+            case BuildManager.Tool.Balcony: return "Balcony";
+            case BuildManager.Tool.Erase: return "Erase";
             case BuildManager.Tool.Floor: return "Floor";
             case BuildManager.Tool.Wall: return "Wall";
             case BuildManager.Tool.Door:
@@ -169,6 +180,15 @@ public partial class GameUI
             case "Roof": return ("Roofs",
                 "A roof sits on a closed ring of walls. Go one level up (Level Up), choose Hip, Flat or Gable, "
                 + "and tap anywhere. Tap again with another shape to swap it.");
+            case "Pillar": return ("Pillars",
+                "Tap a grid point next to a floor tile to stand a pillar there.\n"
+                + "Pillars carry balconies: a balcony needs a pillar under one of its corners.");
+            case "Balcony": return ("Balconies and verandas",
+                "On an upper floor, tap a cell outside the walls above a pillar to hang a balcony.\n"
+                + "The row above the toolbar also has the engawa veranda and the split-level floor.");
+            case "Erase": return ("Erasing",
+                "Tap any piece to remove it and get its money and supplies back.\n"
+                + "Made a mistake? Undo in the top-left can roll back several steps at once.");
         }
         return (key, "");
     }
