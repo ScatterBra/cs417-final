@@ -695,11 +695,13 @@ public partial class GameUI : MonoBehaviour
         var results = RuleChecker.Check(bm.grid, mission.Current, out int score, out int max);
         var lines = new List<string>();
         foreach (var r in results) lines.Add(r.item);
-        clientBrief.ShowExternalBrief(mission.Current.title, lines, mission.Current.special);
+        var notes = new List<string>(mission.Current.special);
+        notes.Add($"Pass with money left. Each ${MissionManager.BudgetPerXP} saved earns 1 XP (rounded up). Replays pay only the improvement.");
+        clientBrief.ShowExternalBrief(mission.Current.title, lines, notes);
         for (int i = 0; i < results.Count; i++)
         {
             clientBrief.SetRequirementMet(i, results[i].pass);
-            clientBrief.SetRequirementPoints(i, results[i].points, results[i].maxPoints); // so the score adds up row by row
+            clientBrief.SetRequirementPoints(i, results[i].points, results[i].maxPoints, results[i].progress); // so the score adds up row by row
         }
         clientBrief.SetScore(score, max);
         briefCheckAt = Time.unscaledTime + 1f;
@@ -738,12 +740,22 @@ public partial class GameUI : MonoBehaviour
 
     void ScoreSubmission()
     {
+        int previousXP = mission.CareerXP;
         mission.Submit();
-        bool passed = mission.lastMaxScore > 0 && mission.lastScore >= mission.lastMaxScore * 0.6f;
+        bool passed = mission.LastPassed;
         RefreshJobBrief(); // ticks + score from the same check
         clientBrief.SetVerdict(mission.VerdictText(), passed, mission.HasNextLevel);
-        ShowToast((passed ? "Passed! " : "Not yet: ") + mission.lastScore + " / " + mission.lastMaxScore
-                  + (passed ? "" : ". You need 60% to pass"));
+        if (passed)
+        {
+            if (furnitureCatalog != null) furnitureCatalog.RefreshIfOpen();
+            var unlocked = new List<string>();
+            foreach (var item in bm.grid.GetCatalog())
+                if (item.unlockXP > previousXP && item.unlockXP <= mission.CareerXP)
+                    unlocked.Add(item.DisplayName);
+            ShowToast(unlocked.Count > 0 ? "Furniture unlocked: " + string.Join(", ", unlocked)
+                : $"Passed! +{mission.EarnedXP} XP");
+        }
+        else ShowToast(mission.VerdictText());
     }
 
     void InitializeFurnitureCatalog(Transform root)

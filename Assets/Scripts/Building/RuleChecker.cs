@@ -9,6 +9,8 @@ public class CheckResult
     public string item;
     public bool pass;
     public string detail;
+    public bool required;
+    public string progress;
     public int points;
     public int maxPoints;
 }
@@ -37,7 +39,27 @@ public static class RuleChecker
 
         // budget (20)
         int cost = grid.ComputeTotalCost();
-        Add($"Stay within ${brief.budget:N0}", cost <= brief.budget, $"spent ${cost:N0}", 20);
+        Add($"Keep part of the ${brief.budget:N0} budget", cost < brief.budget, $"${brief.budget - cost:N0} left", 20);
+        results[results.Count - 1].required = true;
+
+        FurnitureStats total = default;
+        foreach (var piece in grid.EnumerateFurniture())
+        {
+            var item = grid.FindItem(piece.itemName);
+            if (item != null) total += item.stats;
+        }
+        void Goal(string label, int have, int target)
+        {
+            if (target <= 0) return;
+            string progress = $"{have}/{target}";
+            results.Add(new CheckResult { item = label + " (required)", required = true, pass = have >= target,
+                detail = progress, progress = progress });
+        }
+        var goals = brief.furnitureGoals;
+        Goal("Comfort", total.comfort, goals.comfort);
+        Goal("Utility", total.utility, goals.utility);
+        Goal("Design", total.design, goals.design);
+        Goal("Trendiness", total.trendiness, goals.trendiness);
 
         // storeys (10)
         int used = 0;

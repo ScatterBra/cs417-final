@@ -143,6 +143,7 @@ public partial class GameUI
     void StartLevel(int index)
     {
         SetLevelSelectVisible(false);
+        if (clientBrief != null) clientBrief.SetVerdict(null, false, false);
         menuPanel.gameObject.SetActive(false);
         if (bm != null) bm.BeginSession(false, index);
         if (mission != null) mission.BeginLevel(index);

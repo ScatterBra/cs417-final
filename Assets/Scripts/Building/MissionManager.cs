@@ -19,15 +19,16 @@ public class MissionManager : MonoBehaviour
         public string blurb;
         public int difficulty;
         public bool tutorial;
+        public FurnitureStats goals;
     }
 
     public static readonly LevelDef[] Levels =
     {
-        new LevelDef { name = "Tutorial", blurb = "Learn the tools one by one", difficulty = 0, tutorial = true },
-        new LevelDef { name = "First Client", blurb = "A small single-storey home", difficulty = 0 },
-        new LevelDef { name = "Growing Family", blurb = "More rooms, maybe a second floor", difficulty = 1 },
-        new LevelDef { name = "Sunlit Living", blurb = "Rooms that face the light", difficulty = 2 },
-        new LevelDef { name = "Dream House", blurb = "Three floors, tight budget", difficulty = 3 },
+        new LevelDef { name = "Tutorial", blurb = "Learn the tools one by one", difficulty = 0, tutorial = true, goals = new FurnitureStats(2, 2, 0, 0) },
+        new LevelDef { name = "First Client", blurb = "A small single-storey home", difficulty = 0, goals = new FurnitureStats(4, 5, 0, 0) },
+        new LevelDef { name = "Growing Family", blurb = "More rooms, maybe a second floor", difficulty = 1, goals = new FurnitureStats(8, 10, 0, 0) },
+        new LevelDef { name = "Sunlit Living", blurb = "Rooms that face the light", difficulty = 2, goals = new FurnitureStats(0, 8, 10, 0) },
+        new LevelDef { name = "Dream House", blurb = "Three floors, tight budget", difficulty = 3, goals = new FurnitureStats(0, 0, 14, 12) },
     };
 
     public Brief Current { get; private set; }
@@ -40,12 +41,20 @@ public class MissionManager : MonoBehaviour
     GridSystem grid;
     bool passedCurrent;
     int bestScore, bestMax;
+    int bestLevelXP;
+    public int CareerXP { get; private set; }
+    public int EarnedXP { get; private set; }
+    public bool LastPassed { get; private set; }
+    public const int BudgetPerXP = 100;
+
+    public bool CanBuy(FurnitureItem item) => item != null && (!StoryActive || CareerXP >= item.unlockXP);
 
     [Serializable]
     class MissionSave
     {
         public int difficulty;
         public bool passedCurrent;
+        public int bestLevelXP;
         public bool hasBrief;
         public Brief brief;
         public bool passedEver;
@@ -126,16 +135,25 @@ public class MissionManager : MonoBehaviour
         lastResults = null;
         passedCurrent = false;
         bestScore = bestMax = 0;
+        LastPassed = false;
+        EarnedXP = 0;
+        CareerXP = 0;
+        bestLevelXP = 0;
+        for (int i = 0; i < Levels.Length; i++)
+            if (i != LevelIndex) CareerXP += ReadSave(i)?.bestLevelXP ?? 0;
 
         var s = ReadSave(LevelIndex);
         if (s != null)
         {
             passedCurrent = s.passedCurrent || s.passedEver;
+            bestLevelXP = s.bestLevelXP;
+            CareerXP += bestLevelXP;
             bestScore = s.bestScore;
             bestMax = s.bestMax;
             if (s.hasBrief) Current = s.brief;
             if (Current != null)
             {
+                Current.furnitureGoals = Levels[LevelIndex].goals;
                 // first jobs saved before the budget raise get the current first-job budget
                 if (difficulty == 0 && Current.budget < BriefGenerator.FirstJobBudget)
                     Current.budget = BriefGenerator.FirstJobBudget;
@@ -153,6 +171,7 @@ public class MissionManager : MonoBehaviour
         Current = Levels[Mathf.Max(LevelIndex, 0)].tutorial
             ? BriefGenerator.Tutorial()
             : BriefGenerator.Generate(difficulty);
+        Current.furnitureGoals = Levels[Mathf.Max(0, LevelIndex)].goals;
         lastResults = null;
         Persist();
         NotifyBackdrop();
@@ -169,8 +188,18 @@ public class MissionManager : MonoBehaviour
     {
         if (grid == null || Current == null) return;
         lastResults = RuleChecker.Check(grid, Current, out lastScore, out lastMaxScore);
-        bool passed = lastScore >= lastMaxScore * 0.6f;
-        passedCurrent |= passed;
+        LastPassed = lastMaxScore > 0 && lastScore >= lastMaxScore * 0.6f
+            && !lastResults.Exists(r => r.required && !r.pass);
+        passedCurrent |= LastPassed;
+        EarnedXP = 0;
+        if (LastPassed)
+        {
+            int remaining = Current.budget - grid.ComputeTotalCost();
+            int reward = Mathf.CeilToInt(remaining / (float)BudgetPerXP);
+            EarnedXP = Mathf.Max(0, reward - bestLevelXP);
+            bestLevelXP += EarnedXP;
+            CareerXP += EarnedXP;
+        }
         if (lastMaxScore > 0 && (bestMax == 0 || (float)lastScore / lastMaxScore > (float)bestScore / bestMax))
         {
             bestScore = lastScore;
@@ -182,8 +211,13 @@ public class MissionManager : MonoBehaviour
     public string VerdictText()
     {
         if (!HasResult) return "";
+        if (!LastPassed)
+        {
+            var missing = lastResults.Find(r => r.required && !r.pass);
+            return missing != null ? missing.item + " (" + missing.detail + ")" : "Reach 60% on the house inspection.";
+        }
         float pct = lastMaxScore > 0 ? (float)lastScore / lastMaxScore : 0f;
-        return BriefGenerator.Verdict(pct);
+        return $"+{EarnedXP} XP / {CareerXP} total. " + BriefGenerator.Verdict(pct);
     }
 
     void Persist()
@@ -192,7 +226,7 @@ public class MissionManager : MonoBehaviour
         var s = new MissionSave
         {
             difficulty = difficulty, passedCurrent = passedCurrent, passedEver = passedCurrent,
-            hasBrief = Current != null, brief = Current, bestScore = bestScore, bestMax = bestMax,
+            bestLevelXP = bestLevelXP, hasBrief = Current != null, brief = Current, bestScore = bestScore, bestMax = bestMax,
         };
         File.WriteAllText(SavePathFor(LevelIndex), JsonUtility.ToJson(s, true));
     }

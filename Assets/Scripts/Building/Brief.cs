@@ -9,6 +9,8 @@ public class Brief
 {
     public string title;
     public string persona;
+    // Derived from the selected level, including for saves from before furniture goals.
+    [System.NonSerialized] public FurnitureStats furnitureGoals;
     public int budget;
     public int maxLevels;
     public List<RoomRequirement> requiredRooms = new List<RoomRequirement>();
