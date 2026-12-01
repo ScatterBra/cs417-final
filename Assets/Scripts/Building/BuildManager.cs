@@ -101,6 +101,9 @@ public class BuildManager : MonoBehaviour
         walk = FindFirstObjectByType<WalkController>();
         mission = FindFirstObjectByType<MissionManager>();
         if (grid == null) grid = FindFirstObjectByType<GridSystem>();
+        // ambient highlights (room glow, floor flash, roof shimmer, support warnings)
+        if (FindFirstObjectByType<StructureHighlights>() == null)
+            new GameObject("StructureHighlights").AddComponent<StructureHighlights>();
 
         var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
         go.name = "PlacementGhost";
@@ -146,6 +149,7 @@ public class BuildManager : MonoBehaviour
         currentLevel = 0;
         overviewMode = false;
         ApplyLevel(true);
+        ClearUndo(); // history belongs to one plot
         SessionStarted = true;
     }
 
@@ -290,6 +294,13 @@ public class BuildManager : MonoBehaviour
     public void ConfirmPlacement()
     {
         if (grid == null) return;
+        BeginUndoable();
+        ConfirmPlacementCore();
+        EndUndoable();
+    }
+
+    void ConfirmPlacementCore()
+    {
         if (tool == Tool.Furniture && selectedFurniture != null && hasPendingFurn)
         {
             string error = grid.GetFurniturePlacementError(selectedFurniture, pendingSx, pendingSz, furnRot, currentLevel);
@@ -441,7 +452,9 @@ public class BuildManager : MonoBehaviour
 
         Vector3 centre = grid.transform.position + new Vector3(
             grid.width * grid.cellSize * 0.5f, 0f, grid.height * grid.cellSize * 0.5f);
+        BeginUndoable(); // a Reset can be undone too
         grid.ClearAll();
+        EndUndoable("Reset plot");
         if (SessionStarted) BuildingSerializer.SaveToFile(grid, autoSlot); // the restart sticks across sessions
 
         currentLevel = 0;
@@ -454,8 +467,10 @@ public class BuildManager : MonoBehaviour
     public void LoadGame()
     {
         if (grid == null) return;
+        BeginUndoable(); // Load can be undone back to what was on the plot
         if (BuildingSerializer.LoadFromFile(grid, saveSlot)) { ApplyLevel(true); ShowToast("Loaded"); }
         else ShowToast("No save file");
+        EndUndoable("Loaded save");
     }
 
     float TargetReveal(int level) =>
@@ -502,6 +517,7 @@ public class BuildManager : MonoBehaviour
             if (kb.f5Key.wasPressedThisFrame) SaveGame();
             if (kb.f9Key.wasPressedThisFrame) LoadGame();
             if (kb.tabKey.wasPressedThisFrame) ToggleOverviewMode();
+            if (kb.zKey.wasPressedThisFrame && (kb.ctrlKey.isPressed || kb.leftCommandKey.isPressed)) Undo();
         }
         // tutorial gate: a shortcut can't sneak past a locked tool
         if (GameUI.Instance != null && GameUI.Instance.IsToolLocked(tool)) tool = Tool.Floor;
@@ -737,6 +753,10 @@ public class BuildManager : MonoBehaviour
             }
             p = ray.GetPoint(enter);
         }
+
+        // a tap / drag-release may change the building: snapshot it for Undo
+        bool undoable = tapNow || releasedNow;
+        if (undoable) BeginUndoable();
 
         switch (tool)
         {
@@ -1206,6 +1226,122 @@ public class BuildManager : MonoBehaviour
                 break;
             }
         }
+        if (undoable) EndUndoable();
+    }
+
+    // ---- Undo (TDD 1g): whole-building snapshots -------------------------------
+    // Each action that changes the building pushes the state from just before it,
+    // serialized with the save format, so every piece kind is covered for free.
+
+    const int UndoLimit = 50;
+
+    /// <summary>One history step: the building just before it, and what it did.</summary>
+    struct UndoEntry { public string before; public string label; public float time; }
+
+    readonly System.Collections.Generic.List<UndoEntry> undoStack = new System.Collections.Generic.List<UndoEntry>();
+    string undoCandidate;
+    int[] countsBefore;
+
+    public int UndoCount => undoStack.Count;
+    /// <summary>Label of step i (0 = oldest).</summary>
+    public string UndoLabel(int i) => undoStack[i].label;
+    /// <summary>Seconds since step i happened.</summary>
+    public float UndoAge(int i) => Time.unscaledTime - undoStack[i].time;
+
+    void BeginUndoable()
+    {
+        if (grid == null) return;
+        undoCandidate = BuildingSerializer.ToJson(grid);
+        countsBefore = PieceCounts();
+    }
+
+    /// <summary>Keep the snapshot only if the action really changed something.
+    /// The label is worked out from what changed unless one is given.</summary>
+    void EndUndoable(string label = null)
+    {
+        if (undoCandidate == null || grid == null) return;
+        if (BuildingSerializer.ToJson(grid) != undoCandidate)
+        {
+            undoStack.Add(new UndoEntry
+            {
+                before = undoCandidate,
+                label = label ?? DescribeChange(countsBefore, PieceCounts()),
+                time = Time.unscaledTime,
+            });
+            if (undoStack.Count > UndoLimit) undoStack.RemoveAt(0);
+        }
+        undoCandidate = null;
+    }
+
+    public void ClearUndo()
+    {
+        undoStack.Clear();
+        undoCandidate = null;
+    }
+
+    // walls, floor tiles, staircases, half-walls, railings, fences, pillars, balcony tiles, roofs, furniture
+    static readonly string[] CountNames =
+        { "wall", "floor tile", "staircase", "half-wall", "railing", "fence", "pillar", "balcony tile", "roof", "furniture piece" };
+
+    int[] PieceCounts()
+    {
+        var c = new int[CountNames.Length];
+        c[0] = grid.WallCount; c[1] = grid.FloorCount; c[2] = grid.StairCount;
+        foreach (var e in grid.EnumerateEdges()) c[3 + (int)e.kind]++;
+        c[6] = grid.PillarCount; c[7] = grid.BalconyCount; c[8] = grid.RoofCount;
+        foreach (var _ in grid.EnumerateFurniture()) c[9]++;
+        return c;
+    }
+
+    /// <summary>"+6 floor tiles", "−1 pillar, +1 wall", or for a change that adds and
+    /// removes nothing, what the active tool edited ("Changed door", "Restyled wall").</summary>
+    string DescribeChange(int[] before, int[] after)
+    {
+        var parts = new System.Collections.Generic.List<string>();
+        for (int i = 0; i < CountNames.Length; i++)
+        {
+            int d = after[i] - before[i];
+            if (d == 0) continue;
+            string name = CountNames[i] + (Mathf.Abs(d) == 1 ? "" : (CountNames[i].EndsWith("s") ? "es" : "s"));
+            parts.Add((d > 0 ? "+" : "−") + Mathf.Abs(d) + " " + name);
+        }
+        if (parts.Count > 0) return string.Join(", ", parts);
+        switch (tool)
+        {
+            case Tool.Door: return "Changed door";
+            case Tool.Window: return "Changed window";
+            case Tool.Shoji: return "Changed shoji door";
+            case Tool.Roof: case Tool.FlatRoof: case Tool.GableRoof: return "Changed roof shape";
+            default: return "Restyled " + tool.ToString().ToLowerInvariant();
+        }
+    }
+
+    /// <summary>Step the building back to before the last change.</summary>
+    public void Undo() => UndoTo(undoStack.Count - 1);
+
+    /// <summary>Go back to just before step <paramref name="index"/> (0 = oldest),
+    /// undoing it and every step after it in one go.</summary>
+    public void UndoTo(int index)
+    {
+        if (grid == null || !SessionStarted) return;
+        if (undoStack.Count == 0 || index < 0 || index >= undoStack.Count)
+        {
+            Reject("Nothing to undo yet.", FeedbackPos());
+            return;
+        }
+        CancelPlacement();
+        floorDragging = false;
+        HideRoofGhost();
+        int steps = undoStack.Count - index;
+        string json = undoStack[index].before;
+        undoStack.RemoveRange(index, steps);
+        BuildingSerializer.Apply(grid, JsonUtility.FromJson<BuildingData>(json));
+        ApplyLevel(true);
+        inspected = null;
+        FeedbackFX.I.Undone(FeedbackPos());
+        string undid = steps == 1 ? "Undone." : "Undid " + steps + " steps.";
+        ShowToast(undoStack.Count == 0 ? undid + " Nothing left to undo."
+                                       : undid + " " + undoStack.Count + " more step" + (undoStack.Count == 1 ? "" : "s") + " in history.");
     }
 
     void ShowGhost(Vector3 worldPos, Vector3 scale, bool ok)

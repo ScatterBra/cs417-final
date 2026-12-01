@@ -39,7 +39,8 @@ public partial class GameUI
         if (suppliesText == null) return;
         var b = mission != null && mission.StoryActive ? mission.Current : null;
         bool covered = (inspectPanel != null && inspectPanel.gameObject.activeSelf)
-                       || (clientBrief != null && clientBrief.Visible);
+                       || (clientBrief != null && clientBrief.Visible)
+                       || HistoryOpen;
         if (menuOpen || covered || b == null || !b.HasSupplies || bm == null || bm.grid == null)
         {
             suppliesText.text = "";

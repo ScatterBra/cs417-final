@@ -186,22 +186,25 @@ public partial class GameUI : MonoBehaviour
 
         //最后一个参数是save/load面板高度
         //第二个Vector()：第一个负数是x轴偏移量，第二个负数是y轴偏移量
-        var filePanel = MakeBar(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -70f), new Vector2(536f, 76f));
-        MakeIconButton(filePanel, "Save", new Vector2(-212f, 0f), new Vector2(48f, 48f), () => bm.SaveGame());
-        // Load / Reset have no icon art yet: boxless text buttons keep the row uniform
-        var loadBtn = MakeButton(filePanel, "Load", new Vector2(-106f, 0f), new Vector2(92f, 56f), () => bm.LoadGame());
+        var filePanel = MakeBar(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -70f), new Vector2(642f, 76f));
+        MakeIconButton(filePanel, "Save", new Vector2(-265f, 0f), new Vector2(48f, 48f), () => bm.SaveGame());
+        // Load / Undo / Reset have no icon art yet: boxless text buttons keep the row uniform
+        var loadBtn = MakeButton(filePanel, "Load", new Vector2(-159f, 0f), new Vector2(92f, 56f), () => bm.LoadGame());
         loadBtn.GetComponent<Image>().color = Color.clear; // invisible, still the raycast target
-        var resetBtn = MakeButton(filePanel, "Reset", new Vector2(0f, 0f), new Vector2(92f, 56f), () => SetResetDialogVisible(true));
+        var undoBtn = MakeButton(filePanel, "Undo", new Vector2(-53f, 0f), new Vector2(92f, 56f), ToggleHistory); // history list; Ctrl+Z undoes one step
+        undoBtn.GetComponent<Image>().color = Color.clear;
+        var resetBtn = MakeButton(filePanel, "Reset", new Vector2(53f, 0f), new Vector2(92f, 56f), () => SetResetDialogVisible(true));
         resetBtn.GetComponent<Image>().color = Color.clear;
         // Brief holds the job's live checklist, score and the Submit button (story);
         // in free mode it opens the Client Brief panel's own client list
-        MakeIconButton(filePanel, "Brief", new Vector2(106f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
-        MakeIconButton(filePanel, "Menu", new Vector2(212f, 0f), new Vector2(48f, 48f), ReturnToMenu);
+        MakeIconButton(filePanel, "Brief", new Vector2(159f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
+        MakeIconButton(filePanel, "Menu", new Vector2(265f, 0f), new Vector2(48f, 48f), ReturnToMenu);
 
         BuildMissionPanels(root);
         BuildInspectPanel(root); // View-mode piece stats
         BuildResetDialog(root); // above the HUD, below the main menu
         BuildTutorialCard(root);
+        BuildHistoryPanel(root); // Undo history list
         BuildMainMenu(root); // draws on top of every static panel
 
         // ---- dynamic layer: nested canvas for the high-frequency labels
@@ -280,6 +283,7 @@ public partial class GameUI : MonoBehaviour
         }
         UpdateInspectPanel();
         UpdateJobBrief();
+        UpdateHistory();
 
         // free mode hides mission buttons
         bool story = mission != null && mission.StoryActive;
@@ -605,6 +609,7 @@ public partial class GameUI : MonoBehaviour
         ShowBrief(false);
         SetCatalogVisible(false);
         SetFloorStylesVisible(false);
+        SetHistoryVisible(false);
         openGroup = null;
         ApplyGroupPanels(); // hides wall / door / window style panels and variant rows
         menuPanel.gameObject.SetActive(true);
@@ -674,6 +679,7 @@ public partial class GameUI : MonoBehaviour
         {
             bool story = mission != null && mission.StoryActive && mission.Current != null;
             if (story) RefreshJobBrief(); else clientBrief.ClearExternalBrief();
+            if (historyPanel != null) historyPanel.gameObject.SetActive(false); // same corner as the history
         }
         clientBrief.SetVisible(show);
     }
