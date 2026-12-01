@@ -452,6 +452,16 @@ public partial class GameUI : MonoBehaviour
         return TMP_Settings.defaultFontAsset;
     }
 
+    /// <summary>Quit Option: leaves the game (stops play mode in the Editor).</summary>
+    static void QuitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
     void BuildMainMenu(Transform root)
     {
         // the panel Image itself is invisible but still swallows clicks;
@@ -482,10 +492,12 @@ public partial class GameUI : MonoBehaviour
 
         var storyBtn = MakePillButton(menuPanel, "STORY MODE", new Vector2(-500f, -20f), new Vector2(340f, 84f), () => SetLevelSelectVisible(true));
         var freeBtn = MakePillButton(menuPanel, "FREE BUILD", new Vector2(-500f, -150f), new Vector2(340f, 84f), () => StartSession(true));
+        var quitBtn = MakePillButton(menuPanel, "QUIT", new Vector2(-500f, -280f), new Vector2(340f, 84f), QuitGame);
         // hidden while the level select is up, so they don't show through its cards
         menuMainItems.Add(title.gameObject);
         menuMainItems.Add(storyBtn.gameObject);
         menuMainItems.Add(freeBtn.gameObject);
+        menuMainItems.Add(quitBtn.gameObject);
         BuildLevelSelect(menuPanel); // story levels, side by side
 
         StartCoroutine(CaptureMenuBackdrop());
