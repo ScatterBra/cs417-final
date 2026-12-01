@@ -226,12 +226,8 @@ public class GameUI : MonoBehaviour
         furniturePlacementHint = MakeLabel(hintPanel, "", 22, Vector2.zero, new Vector2(680f, 44f));
         furniturePlacementHint.raycastTarget = false;
 
-        // ---- toast + drag-size label ----
-        toastText = MakeLabel(dyn, "", 28, Vector2.zero, new Vector2(600f, 40f));
-        toastText.raycastTarget = false;
-        var toastRt = (RectTransform)toastText.transform;
-        toastRt.anchorMin = toastRt.anchorMax = toastRt.pivot = new Vector2(0.5f, 1f);
-        toastRt.anchoredPosition = new Vector2(0f, -20f);
+        // ---- toast: centred capsule in the menu's pill style + drag-size label ----
+        BuildToast(dyn);
 
         dragLabel = MakeLabel(dyn, "", 30, Vector2.zero, new Vector2(240f, 40f));
         dragLabel.raycastTarget = false;
@@ -255,8 +251,7 @@ public class GameUI : MonoBehaviour
             overviewBtnBg.color = bm.OverviewOn ? AccentColor : Color.white;
         if (levelLabel != null && bm.grid != null)
             levelLabel.text = (bm.currentLevel + 1) + "/" + bm.grid.maxLevels;
-        if (toastText != null && Time.unscaledTime > toastUntil)
-            toastText.text = "";
+        UpdateToast();
         if (dragLabel != null)
             dragLabel.text = bm.DraggingRect ? bm.DragRect.width + " x " + bm.DragRect.height : "";
         if (budgetText != null)
@@ -289,11 +284,94 @@ public class GameUI : MonoBehaviour
             placePanelRt.gameObject.SetActive(showPlace);
     }
 
+    // ---- toast ---------------------------------------------------------------
+
+    RectTransform toastPanel;
+    CanvasGroup toastGroup;
+    float toastShownAt;
+    const float ToastMaxTextWidth = 820f, ToastPadX = 34f, ToastPadY = 18f;
+    const float ToastFadeIn = 0.14f, ToastFadeOut = 0.3f;
+
+    /// <summary>Message capsule at screen centre: dark frosted fill + thin white
+    /// outline (same capsule as the main-menu buttons), sized to its text.</summary>
+    void BuildToast(Transform parent)
+    {
+        var go = new GameObject("Toast", typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+        go.transform.SetParent(parent, false);
+        toastPanel = (RectTransform)go.transform;
+        toastPanel.anchorMin = toastPanel.anchorMax = toastPanel.pivot = new Vector2(0.5f, 0.5f);
+        toastPanel.anchoredPosition = new Vector2(0f, 60f);
+        toastGroup = go.GetComponent<CanvasGroup>();
+        toastGroup.alpha = 0f;
+        toastGroup.blocksRaycasts = false;
+        toastGroup.interactable = false;
+
+        var bg = go.GetComponent<Image>();
+        bg.sprite = PillSprite(false);
+        bg.type = Image.Type.Sliced;
+        bg.pixelsPerUnitMultiplier = 1.6f; // tighter corners than the tall menu pills
+        bg.color = new Color(PanelColor.r, PanelColor.g, PanelColor.b, 0.88f);
+        bg.raycastTarget = false;
+
+        var oGo = new GameObject("Outline", typeof(Image));
+        oGo.transform.SetParent(go.transform, false);
+        var ol = oGo.GetComponent<Image>();
+        ol.sprite = PillSprite(true);
+        ol.type = Image.Type.Sliced;
+        ol.pixelsPerUnitMultiplier = 1.6f;
+        ol.color = new Color(1f, 1f, 1f, 0.55f);
+        ol.raycastTarget = false;
+        var ort = (RectTransform)oGo.transform;
+        ort.anchorMin = Vector2.zero;
+        ort.anchorMax = Vector2.one;
+        ort.offsetMin = ort.offsetMax = Vector2.zero;
+
+        toastText = MakeLabel(go.transform, "", 24, Vector2.zero, new Vector2(ToastMaxTextWidth, 40f));
+        toastText.raycastTarget = false;
+        toastText.textWrappingMode = TextWrappingModes.Normal;
+        toastText.lineSpacing = 8f;
+
+        go.SetActive(false);
+    }
+
     public void ShowToast(string msg)
     {
-        if (toastText == null) return;
+        if (toastText == null || toastPanel == null || string.IsNullOrEmpty(msg)) return;
+        bool alreadyUp = toastPanel.gameObject.activeSelf && toastGroup.alpha > 0.5f;
+        toastPanel.gameObject.SetActive(true); // measure while active
         toastText.text = msg;
-        toastUntil = Time.unscaledTime + 2f;
+
+        // fit the capsule to the text: one line when it fits, wrapped otherwise
+        Vector2 pref = toastText.GetPreferredValues(msg, ToastMaxTextWidth, 0f);
+        float w = Mathf.Min(pref.x, ToastMaxTextWidth);
+        float h = toastText.GetPreferredValues(msg, w, 0f).y;
+        ((RectTransform)toastText.transform).sizeDelta = new Vector2(w, h);
+        toastPanel.sizeDelta = new Vector2(w + ToastPadX * 2f, Mathf.Max(h + ToastPadY * 2f, 56f));
+
+        // longer messages (the "why + how to fix" ones) stay up longer
+        float hold = Mathf.Clamp(1.6f + msg.Length * 0.035f, 2f, 6f);
+        toastShownAt = alreadyUp ? Time.unscaledTime - ToastFadeIn : Time.unscaledTime; // no re-pop when replacing
+        toastUntil = Time.unscaledTime + hold;
+        toastPanel.SetAsLastSibling();
+    }
+
+    void UpdateToast()
+    {
+        if (toastPanel == null || !toastPanel.gameObject.activeSelf) return;
+        float now = Time.unscaledTime;
+        float tIn = Mathf.Clamp01((now - toastShownAt) / ToastFadeIn);
+        float tOut = Mathf.Clamp01((now - toastUntil) / ToastFadeOut);
+        if (tOut >= 1f)
+        {
+            toastGroup.alpha = 0f;
+            toastPanel.gameObject.SetActive(false);
+            return;
+        }
+        toastGroup.alpha = Mathf.Min(tIn, 1f - tOut);
+        // small pop on arrival (ease-out-back), gentle sink while fading
+        float c = 1.70158f, u = tIn - 1f;
+        float pop = 1f + (c + 1f) * u * u * u + c * u * u;
+        toastPanel.localScale = Vector3.one * Mathf.LerpUnclamped(0.9f, 1f, pop) * (1f - 0.04f * tOut);
     }
 
     static TMP_FontAsset LoadFontAsset(string sdfName, string sourceName)

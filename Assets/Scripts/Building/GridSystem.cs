@@ -10,7 +10,7 @@ using UnityEngine;
 /// Wall geometry is generated procedurally in a canonical frame (length along
 /// local X) and the wall object is rotated for dir 1.
 /// </summary>
-public class GridSystem : MonoBehaviour
+public partial class GridSystem : MonoBehaviour
 {
     [Header("Plot")]
     public int width = 20;
