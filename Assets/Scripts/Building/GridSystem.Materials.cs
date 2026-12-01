@@ -70,6 +70,8 @@ public partial class GridSystem
     public static MaterialBill BillForPillar() => new MaterialBill(2, 0, 0, 0);
     public static MaterialBill BillForBalcony() => new MaterialBill(2, 0, 0, 0);
     public static MaterialBill BillForPlatform(PlatformKind k) => new MaterialBill(2, 0, 0, 0); // both timber decks
+    public static MaterialBill BillForFixture(RoofFixtureKind k) =>
+        k == RoofFixtureKind.Skylight ? new MaterialBill(1, 0, 2, 0) : new MaterialBill(0, 3, 0, 1);
 
     /// <summary>Per covered cell: tiles on pitched roofs, a plaster slab on flat ones.</summary>
     public static MaterialBill BillForRoofCell(RoofShape shape) =>
@@ -89,6 +91,7 @@ public partial class GridSystem
         total += BillForPillar() * pillars.Count;
         total += BillForBalcony() * balconies.Count;
         foreach (var p in platforms.Values) total += BillForPlatform(p.kind);
+        foreach (var f in fixtures.Values) total += BillForFixture(f.kind);
         foreach (var r in roofs.Values) total += BillForRoofCell(r.shape); // one entry per covered cell
         return total;
     }

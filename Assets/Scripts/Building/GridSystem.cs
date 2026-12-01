@@ -125,6 +125,7 @@ public partial class GridSystem : MonoBehaviour
         if (frameMaterial == null) frameMaterial = CreateLitMaterial(new Color(0.35f, 0.27f, 0.20f));
         if (glassMaterial == null) glassMaterial = CreateTransparentMaterial(new Color(0.65f, 0.85f, 0.95f, 0.45f));
         if (roofMaterial == null) roofMaterial = CreateLitMaterial(new Color(0.78f, 0.36f, 0.28f));
+        AdoptBuildingMaterials(); // toon shading for the scene-assigned materials (runtime copies)
 
         wallRoot = GetOrCreateChild("Walls");
         floorRoot = GetOrCreateChild("Floors");
@@ -134,6 +135,7 @@ public partial class GridSystem : MonoBehaviour
         InitEdges();
         InitSupports();
         InitPlatforms();
+        InitFixtures();
         LoadCatalog();
         LoadFloorStyles();
         LoadWallKindStyles();
@@ -142,12 +144,14 @@ public partial class GridSystem : MonoBehaviour
         RebuildIndexFromChildren();
     }
 
+    /// <summary>Opaque building material; drawn with the toon shader when it is on
+    /// (see GridSystem.Toon).</summary>
     public static Material CreateLitMaterial(Color c)
     {
         var m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
         m.SetColor("_BaseColor", c);
         m.SetFloat("_Smoothness", 0.05f);
-        return m;
+        return RegisterBuildingMaterial(m);
     }
 
     public static Material CreateUnlitMaterial(Color c)
@@ -301,6 +305,7 @@ public partial class GridSystem : MonoBehaviour
         RevealEdges(level, visible, lift);
         RevealSupports(level, visible, lift);
         RevealPlatforms(level, visible, lift);
+        RevealFixtures(level, visible, lift);
         foreach (var fp in furniture)
         {
             if (fp.level != level) continue;
@@ -326,6 +331,7 @@ public partial class GridSystem : MonoBehaviour
         SetEdgesVisibleUpToLevel(level);
         SetSupportsVisibleUpToLevel(level);
         SetPlatformsVisibleUpToLevel(level);
+        SetFixturesVisibleUpToLevel(level);
     }
 
     // Runtime dictionaries are lost on domain reload; recover them from the saved
@@ -439,6 +445,8 @@ public partial class GridSystem : MonoBehaviour
             piece.level = lv;
             RebuildRoofGeometry(piece);
         }
+
+        ReindexFixturesFromChildren(); // after roofs: fixtures seat on them
 
         furniture.Clear();
         var furnChildren = new List<Transform>();
@@ -1091,6 +1099,7 @@ public partial class GridSystem : MonoBehaviour
         total += EdgesCost();
         total += SupportsCost();
         total += PlatformsCost();
+        total += FixturesCost();
         total += floors.Count * floorPrice;
         total += StairCount * stairPrice;
         total += roofs.Count * roofPricePerCell; // one entry per covered cell
@@ -1350,6 +1359,7 @@ public partial class GridSystem : MonoBehaviour
         ClearEdges();
         ClearSupports();
         ClearPlatforms();
+        ClearFixtures();
     }
 
     // ---- Wall geometry ----
@@ -1401,6 +1411,7 @@ public partial class GridSystem : MonoBehaviour
         }
         foreach (var c in cells)
             roofs[CellKey(c.x, c.y, piece.level)] = piece;
+        RefitFixtures(piece.level); // skylights / chimneys follow the new roof surface
         return true;
     }
 

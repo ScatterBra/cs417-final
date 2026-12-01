@@ -833,7 +833,9 @@ public partial class GameUI : MonoBehaviour
             case BuildManager.Tool.ArchedDoor:
             case BuildManager.Tool.Tokonoma: return BuildManager.Tool.Door;
             case BuildManager.Tool.FlatRoof:
-            case BuildManager.Tool.GableRoof: return BuildManager.Tool.Roof;
+            case BuildManager.Tool.GableRoof:
+            case BuildManager.Tool.Skylight:
+            case BuildManager.Tool.Chimney: return BuildManager.Tool.Roof;
             case BuildManager.Tool.Engawa:
             case BuildManager.Tool.SplitLevel: return BuildManager.Tool.Balcony;
             default: return t;
@@ -864,6 +866,13 @@ public partial class GameUI : MonoBehaviour
                 BuildStylePanel(root, toolbarH, bm != null && bm.grid != null ? bm.grid.GetPlatformStyles(kind) : null,
                     n => bm.SelectPlatformStyle(kind, n));
         }
+        foreach (RoofFixtureKind k in System.Enum.GetValues(typeof(RoofFixtureKind)))
+        {
+            var kind = k;
+            variantStylePanels[kind == RoofFixtureKind.Skylight ? BuildManager.Tool.Skylight : BuildManager.Tool.Chimney] =
+                BuildStylePanel(root, toolbarH, bm != null && bm.grid != null ? bm.grid.GetFixtureStyles(kind) : null,
+                    n => bm.SelectFixtureStyle(kind, n));
+        }
 
         // the variant row sits just above the swatch row (swatch panel: ih 86 + 16 padding)
         float y = toolbarH + 44f + 102f + 8f;
@@ -883,10 +892,11 @@ public partial class GameUI : MonoBehaviour
             (BuildManager.Tool.Balcony, "Balcony"), (BuildManager.Tool.Engawa, "Engawa"),
             (BuildManager.Tool.SplitLevel, "Split level"),
         });
-        // roofs have no style swatches, so their row sits right above the toolbar
-        roofVariantBar = BuildVariantBar(root, toolbarH + 44f, new[]
+        // roof shapes have no swatches, but skylights / chimneys do: same row height as the others
+        roofVariantBar = BuildVariantBar(root, y, new[]
         {
             (BuildManager.Tool.Roof, "Hip"), (BuildManager.Tool.FlatRoof, "Flat"), (BuildManager.Tool.GableRoof, "Gable"),
+            (BuildManager.Tool.Skylight, "Skylight"), (BuildManager.Tool.Chimney, "Chimney"),
         });
     }
 

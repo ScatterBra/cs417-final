@@ -32,6 +32,7 @@ public partial class GridSystem
             ?? (Component)col.GetComponentInParent<PillarPiece>()
             ?? (Component)col.GetComponentInParent<BalconyPiece>()
             ?? (Component)col.GetComponentInParent<PlatformPiece>()
+            ?? (Component)col.GetComponentInParent<RoofFixturePiece>()
             ?? (Component)col.GetComponentInParent<StairPiece>()
             ?? (Component)col.GetComponentInParent<RoofPiece>()
             ?? col.GetComponentInParent<FloorPiece>();
@@ -173,6 +174,25 @@ public partial class GridSystem
                 info.support = p.level == 0 ? "On the ground"
                     : info.supported ? "Stands on a floor or balcony" : "Nothing under it!";
                 info.supplies = BillForPillar();
+                return true;
+            }
+            case RoofFixturePiece fx:
+            {
+                var style = FindSupportStyle(fixtureStyles[fx.kind], fx.styleName);
+                string label = FixtureLabel(fx.kind);
+                info.title = char.ToUpperInvariant(label[0]) + label.Substring(1);
+                info.cost = FixturePrice(fx.kind);
+                info.material = StyleLabel(style, fx.kind == RoofFixtureKind.Skylight ? "Glass and timber" : "Brick");
+                info.color = ColorOf(style, frameMaterial);
+                info.height = fx.kind == RoofFixtureKind.Chimney ? chimneyRise : 0.12f;
+                info.level = fx.level;
+                info.rotation = fx.kind == RoofFixtureKind.Skylight
+                    ? Mathf.RoundToInt(Vector3.Angle(Vector3.up, fx.seatNormal)) + "° (follows the roof slope)"
+                    : "0° (plumb)";
+                info.width = fx.kind == RoofFixtureKind.Skylight ? Metres(cellSize * 0.7f) + " × " + Metres(cellSize * 0.7f) : "0.5 m × 0.5 m";
+                info.supported = CellHasRoof(fx.x, fx.z, fx.level);
+                info.support = info.supported ? "Set in the roof" : "No roof under it!";
+                info.supplies = BillForFixture(fx.kind);
                 return true;
             }
             case PlatformPiece pf:

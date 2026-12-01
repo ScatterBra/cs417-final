@@ -142,6 +142,21 @@ public partial class GridSystem
         return null;
     }
 
+    /// <summary>New skylight / chimney (catches: outside plot, overlapping, no roof).</summary>
+    public string FixtureRuleError(RoofFixtureKind kind, int x, int z, int level)
+    {
+        if (level < 0 || level >= maxLevels || !CellInPlot(x, z)) return OutsidePlot;
+        string label = FixtureLabel(kind);
+        if (TryGetFixture(x, z, level, out var existing))
+            return existing.kind == kind
+                ? "There's already a " + label + " here. Pick a style to repaint it, or Erase it."
+                : "There's a " + FixtureLabel(existing.kind) + " on this roof cell. Erase it first.";
+        if (!CellHasRoof(x, z, level))
+            return "A " + label + " sits in a roof: put a roof over this cell first "
+                 + "(stay on this level and use the Roof tool).";
+        return null;
+    }
+
     /// <summary>New balcony deck (catches: ground level, outside plot, overlapping,
     /// blocked stairs, balcony with no pillar).</summary>
     public string BalconyRuleError(int x, int z, int level)

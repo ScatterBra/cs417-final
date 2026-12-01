@@ -27,6 +27,7 @@ public class BuildingData
     public List<PillarEntry> pillars = new List<PillarEntry>();
     public List<BalconyEntry> balconies = new List<BalconyEntry>();
     public List<PlatformEntry> platforms = new List<PlatformEntry>();
+    public List<FixtureEntry> fixtures = new List<FixtureEntry>();
 }
 
 [Serializable] public class WallEntry { public int x, z, dir, level; public string opening; public string styleName; }
@@ -37,6 +38,7 @@ public class BuildingData
 [Serializable] public class PillarEntry { public int x, z, level; public string styleName; }
 [Serializable] public class BalconyEntry { public int x, z, level; public string styleName; }
 [Serializable] public class PlatformEntry { public int x, z, level; public string kind; public string styleName; }
+[Serializable] public class FixtureEntry { public int x, z, level; public string kind; public string styleName; }
 
 /// <summary>Capture/apply the plot state as JSON; save/load it on disk.</summary>
 public static class BuildingSerializer
@@ -72,6 +74,8 @@ public static class BuildingSerializer
             d.balconies.Add(new BalconyEntry { x = b.x, z = b.z, level = b.level, styleName = b.styleName });
         foreach (var p in grid.EnumeratePlatforms())
             d.platforms.Add(new PlatformEntry { x = p.x, z = p.z, level = p.level, kind = p.kind.ToString(), styleName = p.styleName });
+        foreach (var fx in grid.EnumerateFixtures())
+            d.fixtures.Add(new FixtureEntry { x = fx.x, z = fx.z, level = fx.level, kind = fx.kind.ToString(), styleName = fx.styleName });
         return d;
     }
 
@@ -106,6 +110,9 @@ public static class BuildingSerializer
             if (data.roofShapes != null && i < data.roofShapes.Count) Enum.TryParse(data.roofShapes[i], true, out shape);
             grid.PlaceAutoRoof(data.roofLevels[i], shape);
         }
+        if (data.fixtures != null) // after roofs: they seat on the roof surface
+            foreach (var fx in data.fixtures)
+                if (Enum.TryParse(fx.kind, true, out RoofFixtureKind fk)) grid.PlaceFixture(fk, fx.x, fx.z, fx.level, fx.styleName);
         foreach (var f in data.furniture)
             grid.PlaceFurniture(grid.FindItem(f.item), f.sx, f.sz, f.rot, f.level);
     }

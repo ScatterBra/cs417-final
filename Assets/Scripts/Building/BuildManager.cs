@@ -17,8 +17,11 @@ public class BuildManager : MonoBehaviour
     public enum Tool
     {
         Wall, Floor, Erase, Door, Window, Stair, Roof, Furniture, HalfWall, Railing, Fence, Shoji, Pillar, Balcony,
-        FlatRoof, GableRoof, LowWall, FenceGate, ArchedDoor, Tokonoma, Engawa, SplitLevel,
+        FlatRoof, GableRoof, LowWall, FenceGate, ArchedDoor, Tokonoma, Engawa, SplitLevel, Skylight, Chimney,
     }
+
+    public static RoofFixtureKind? FixtureKindOf(Tool t) =>
+        t == Tool.Skylight ? RoofFixtureKind.Skylight : t == Tool.Chimney ? RoofFixtureKind.Chimney : (RoofFixtureKind?)null;
 
     public static PlatformKind? PlatformKindOf(Tool t) =>
         t == Tool.Engawa ? PlatformKind.Engawa : t == Tool.SplitLevel ? PlatformKind.SplitLevel : (PlatformKind?)null;
@@ -141,7 +144,7 @@ public class BuildManager : MonoBehaviour
 
     // Hold-to-erase locks onto the first category hit, so deleting furniture
     // can't cascade into the floor beneath it on the next held frame.
-    enum EraseKind { None, Wall, Stair, Furniture, Roof, Floor, Edge, Pillar, Balcony, Platform }
+    enum EraseKind { None, Wall, Stair, Furniture, Roof, Floor, Edge, Pillar, Balcony, Platform, Fixture }
     EraseKind eraseLock;
     bool Allow(EraseKind k) => eraseLock == EraseKind.None || eraseLock == k;
 
@@ -450,6 +453,15 @@ public class BuildManager : MonoBehaviour
 
     readonly System.Collections.Generic.Dictionary<PlatformKind, string> selectedPlatformStyle =
         new System.Collections.Generic.Dictionary<PlatformKind, string>();
+
+    readonly System.Collections.Generic.Dictionary<RoofFixtureKind, string> selectedFixtureStyle =
+        new System.Collections.Generic.Dictionary<RoofFixtureKind, string>();
+
+    public void SelectFixtureStyle(RoofFixtureKind kind, string styleName)
+    {
+        selectedFixtureStyle[kind] = styleName;
+        tool = kind == RoofFixtureKind.Skylight ? Tool.Skylight : Tool.Chimney;
+    }
 
     public void SelectPlatformStyle(PlatformKind kind, string styleName)
     {
@@ -1088,6 +1100,44 @@ public class BuildManager : MonoBehaviour
                 }
                 break;
             }
+            case Tool.Skylight:
+            case Tool.Chimney:
+            {
+                // One roof cell per tap; work on the roof's level (Level Up from the top storey).
+                var kind = FixtureKindOf(tool).Value;
+                if (grid.TryGetCellAt(p, out int rx, out int rz))
+                {
+                    selectedFixtureStyle.TryGetValue(kind, out string style);
+                    string ruleErr = grid.FixtureRuleError(kind, rx, rz, currentLevel);
+                    bool canPlace = ruleErr == null;
+                    bool canPaint = !string.IsNullOrEmpty(style)
+                        && grid.TryGetFixture(rx, rz, currentLevel, out var existing) && existing.kind == kind;
+                    grid.FixtureGhostPose(kind, rx, rz, currentLevel, out Vector3 rc, out Quaternion rrot, out Vector3 rsize);
+                    ShowGhost(rc, rsize * 1.05f, canPlace || canPaint, rrot); // lies in the slope like the real one
+                    if (tapNow)
+                    {
+                        if (canPlace)
+                        {
+                            string money = BudgetError(grid.FixturePrice(kind), "a " + GridSystem.FixtureLabel(kind),
+                                GridSystem.BillForFixture(kind));
+                            if (money != null) Reject(money, rc);
+                            else FeedbackFX.I.Placed(grid.PlaceFixture(kind, rx, rz, currentLevel, style), FeedbackFX.Piece.Roof);
+                        }
+                        else if (canPaint)
+                        {
+                            grid.SetFixtureStyle(rx, rz, currentLevel, style);
+                            FeedbackFX.I.Restyled(rc, 0.8f);
+                        }
+                        else Reject(ruleErr, rc);
+                    }
+                }
+                else
+                {
+                    HideGhost();
+                    if (tapNow) Reject(GridSystem.OutsidePlot, p);
+                }
+                break;
+            }
             case Tool.Engawa:
             case Tool.SplitLevel:
             {
@@ -1293,6 +1343,19 @@ public class BuildManager : MonoBehaviour
                     }
                     if (tapNow) { grid.RemoveFurniture(fu); eraseLock = EraseKind.Furniture; }
                 }
+                else if (Allow(EraseKind.Fixture) && grid.TryGetCellAt(p, out int fxx, out int fxz)
+                         && grid.TryGetFixture(fxx, fxz, currentLevel, out var fixture))
+                {
+                    // before roofs: erasing a skylight must not take the whole roof with it
+                    grid.FixtureGhostPose(fixture.kind, fxx, fxz, currentLevel, out Vector3 fc, out Quaternion frot, out Vector3 fsize);
+                    ShowGhost(fc, fsize * 1.1f, false, frot);
+                    if (tapNow)
+                    {
+                        FeedbackFX.I.Deleted(fc, 0.8f);
+                        grid.RemoveFixture(fxx, fxz, currentLevel);
+                        eraseLock = EraseKind.Fixture;
+                    }
+                }
                 else if (Allow(EraseKind.Roof) && grid.TryGetCellAt(p, out int rx, out int rz) && grid.HasRoofAt(rx, rz, currentLevel))
                 {
                     ShowGhost(grid.FloorCenterWorld(rx, rz, currentLevel) + Vector3.up * 0.5f,
@@ -1404,11 +1467,13 @@ public class BuildManager : MonoBehaviour
             { "wall", "floor tile", "staircase", "pillar", "balcony tile", "roof", "furniture piece" };
         foreach (EdgeKind k in System.Enum.GetValues(typeof(EdgeKind))) names.Add(GridSystem.EdgeLabel(k));
         foreach (PlatformKind k in System.Enum.GetValues(typeof(PlatformKind))) names.Add(GridSystem.PlatformLabel(k));
+        foreach (RoofFixtureKind k in System.Enum.GetValues(typeof(RoofFixtureKind))) names.Add(GridSystem.FixtureLabel(k));
         return names.ToArray();
     }
 
     const int EdgeCountBase = 7;
     static readonly int PlatformCountBase = EdgeCountBase + System.Enum.GetValues(typeof(EdgeKind)).Length;
+    static readonly int FixtureCountBase = PlatformCountBase + System.Enum.GetValues(typeof(PlatformKind)).Length;
 
     int[] PieceCounts()
     {
@@ -1418,6 +1483,7 @@ public class BuildManager : MonoBehaviour
         foreach (var _ in grid.EnumerateFurniture()) c[6]++;
         foreach (var e in grid.EnumerateEdges()) c[EdgeCountBase + (int)e.kind]++;
         foreach (var pf in grid.EnumeratePlatforms()) c[PlatformCountBase + (int)pf.kind]++;
+        foreach (var fx in grid.EnumerateFixtures()) c[FixtureCountBase + (int)fx.kind]++;
         return c;
     }
 
@@ -1473,10 +1539,14 @@ public class BuildManager : MonoBehaviour
                                        : undid + " " + undoStack.Count + " more step" + (undoStack.Count == 1 ? "" : "s") + " in history.");
     }
 
-    void ShowGhost(Vector3 worldPos, Vector3 scale, bool ok)
+    void ShowGhost(Vector3 worldPos, Vector3 scale, bool ok) => ShowGhost(worldPos, scale, ok, Quaternion.identity);
+
+    /// <summary>Ghost box with an orientation (e.g. a skylight lying in the roof slope);
+    /// every other caller gets an axis-aligned box.</summary>
+    void ShowGhost(Vector3 worldPos, Vector3 scale, bool ok, Quaternion rotation)
     {
         ghost.gameObject.SetActive(true);
-        ghost.position = worldPos;
+        ghost.SetPositionAndRotation(worldPos, rotation);
         ghost.localScale = scale;
         ghostRenderer.sharedMaterial = ok ? ghostOkMat : ghostBadMat;
     }
