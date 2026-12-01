@@ -67,7 +67,10 @@ public class IsoCameraController : MonoBehaviour
             if (kb.equalsKey.isPressed || kb.numpadPlusKey.isPressed) zoomDelta += 1.5f * dt;
             if (kb.minusKey.isPressed || kb.numpadMinusKey.isPressed) zoomDelta -= 1.5f * dt;
         }
-        if (mouse != null)
+        // wheel / middle-drag over any UI (e.g. scrolling the brief list) belongs to the UI
+        bool overUI = UnityEngine.EventSystems.EventSystem.current != null
+                      && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
+        if (mouse != null && !overUI)
         {
             float scroll = Mathf.Clamp(mouse.scroll.ReadValue().y, -3f, 3f);
             if (Mathf.Abs(scroll) > 0.01f) zoomDelta += scroll * 0.08f;

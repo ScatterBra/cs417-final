@@ -156,7 +156,6 @@ public partial class GameUI
     /// <summary>Result panel's Next Level: save this level, open the next one.</summary>
     void GoToNextLevel()
     {
-        if (resultPanel != null) resultPanel.gameObject.SetActive(false);
         if (mission == null || !mission.HasNextLevel)
         {
             ReturnToMenu();

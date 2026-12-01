@@ -51,8 +51,6 @@ public partial class GameUI : MonoBehaviour
     RectTransform menuPanel;
     readonly List<GameObject> isoOnlyButtons = new List<GameObject>(); // RotL/RotR/Top: hidden in walk
     readonly List<GameObject> storyOnlyButtons = new List<GameObject>(); // Brief/Submit: hidden in free mode
-    RectTransform resultPanel;
-    TMP_Text resultText;
     // normal = the un-selected tint: dark box for text tools, white for bare icons
     readonly List<(BuildManager.Tool tool, Image bg, Color normal)> toolButtons = new List<(BuildManager.Tool, Image, Color)>();
     readonly Dictionary<string, Sprite> iconCache = new Dictionary<string, Sprite>();
@@ -188,19 +186,17 @@ public partial class GameUI : MonoBehaviour
 
         //最后一个参数是save/load面板高度
         //第二个Vector()：第一个负数是x轴偏移量，第二个负数是y轴偏移量
-        var filePanel = MakeBar(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -70f), new Vector2(642f, 76f));
-        MakeIconButton(filePanel, "Save", new Vector2(-265f, 0f), new Vector2(48f, 48f), () => bm.SaveGame());
-        // Load / Reset / Submit have no icon art yet: boxless text buttons keep the row uniform
-        var loadBtn = MakeButton(filePanel, "Load", new Vector2(-159f, 0f), new Vector2(92f, 56f), () => bm.LoadGame());
+        var filePanel = MakeBar(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -70f), new Vector2(536f, 76f));
+        MakeIconButton(filePanel, "Save", new Vector2(-212f, 0f), new Vector2(48f, 48f), () => bm.SaveGame());
+        // Load / Reset have no icon art yet: boxless text buttons keep the row uniform
+        var loadBtn = MakeButton(filePanel, "Load", new Vector2(-106f, 0f), new Vector2(92f, 56f), () => bm.LoadGame());
         loadBtn.GetComponent<Image>().color = Color.clear; // invisible, still the raycast target
-        var resetBtn = MakeButton(filePanel, "Reset", new Vector2(-53f, 0f), new Vector2(92f, 56f), () => SetResetDialogVisible(true));
+        var resetBtn = MakeButton(filePanel, "Reset", new Vector2(0f, 0f), new Vector2(92f, 56f), () => SetResetDialogVisible(true));
         resetBtn.GetComponent<Image>().color = Color.clear;
-        var briefBtn = MakeIconButton(filePanel, "Brief", new Vector2(53f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
-        var submitBtn = MakeButton(filePanel, "Submit", new Vector2(159f, 0f), new Vector2(92f, 56f), SubmitMission);
-        submitBtn.GetComponent<Image>().color = Color.clear;
-        // Brief stays in free mode too: it opens the Client Brief panel's own client list there
-        storyOnlyButtons.Add(submitBtn.gameObject);
-        MakeIconButton(filePanel, "Menu", new Vector2(265f, 0f), new Vector2(48f, 48f), ReturnToMenu);
+        // Brief holds the job's live checklist, score and the Submit button (story);
+        // in free mode it opens the Client Brief panel's own client list
+        MakeIconButton(filePanel, "Brief", new Vector2(106f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
+        MakeIconButton(filePanel, "Menu", new Vector2(212f, 0f), new Vector2(48f, 48f), ReturnToMenu);
 
         BuildMissionPanels(root);
         BuildInspectPanel(root); // View-mode piece stats
@@ -283,6 +279,7 @@ public partial class GameUI : MonoBehaviour
             UpdateSupplies(menuOpen);
         }
         UpdateInspectPanel();
+        UpdateJobBrief();
 
         // free mode hides mission buttons
         bool story = mission != null && mission.StoryActive;
@@ -606,7 +603,6 @@ public partial class GameUI : MonoBehaviour
         if (walkCtrl != null && walkCtrl.Walking) walkCtrl.Toggle();
         if (bm != null) bm.EndSession();
         ShowBrief(false);
-        if (resultPanel != null) resultPanel.gameObject.SetActive(false);
         SetCatalogVisible(false);
         SetFloorStylesVisible(false);
         openGroup = null;
@@ -626,12 +622,9 @@ public partial class GameUI : MonoBehaviour
         clientBrief.panelSize = new Vector2(560f, 240f); // job lines are longer than the sample checklist
         clientBrief.SetPlacement(new Vector2(0f, 1f), new Vector2(20f, -122f)); // its canvas is 1280x720-referenced
         clientBrief.SetVisible(false);
-
-        resultPanel = MakePanel(root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(580f, 480f));
-        resultText = MakeScrollText(resultPanel, new Vector2(0f, 26f), new Vector2(530f, 380f), 23f, fontSerif);
-        MakeButton(resultPanel, "Next Level", new Vector2(-74f, -206f), new Vector2(132f, 48f), GoToNextLevel, fontSerif);
-        MakeButton(resultPanel, "Close", new Vector2(74f, -206f), new Vector2(132f, 48f), () => resultPanel.gameObject.SetActive(false), fontSerif);
-        resultPanel.gameObject.SetActive(false);
+        // Submit and the result (score, verdict, Next Level) live inside the brief
+        clientBrief.onSubmit = SubmitMission;
+        clientBrief.onNextLevel = GoToNextLevel;
     }
 
     /// <summary>Masked, vertically scrollable text area: long briefs/verdicts
@@ -680,43 +673,50 @@ public partial class GameUI : MonoBehaviour
         if (show)
         {
             bool story = mission != null && mission.StoryActive && mission.Current != null;
-            if (story) clientBrief.ShowExternalBrief(mission.Current.title, BriefToRequirements(mission.Current));
-            else clientBrief.ClearExternalBrief();
-            if (resultPanel != null) resultPanel.gameObject.SetActive(false);
+            if (story) RefreshJobBrief(); else clientBrief.ClearExternalBrief();
         }
         clientBrief.SetVisible(show);
     }
 
-    /// <summary>The story job as checklist lines for the Client Brief panel.</summary>
-    static System.Collections.Generic.List<string> BriefToRequirements(Brief b)
+    float briefCheckAt;
+
+    /// <summary>One wording for the whole job: the checklist lines are RuleChecker's
+    /// items (the same lines the Inspection Report prints), ticked from its live
+    /// results. The client's special requests are unscored wishes.</summary>
+    void RefreshJobBrief()
     {
-        var list = new System.Collections.Generic.List<string>();
-        foreach (var r in b.requiredRooms)
-            list.Add(r.count + " " + BriefGenerator.TypeName(r.type) + (r.count > 1 ? "s" : ""));
-        foreach (var l in b.lighting)
-            list.Add(BriefGenerator.FacingName(l.facing) + "-facing window in the " + BriefGenerator.TypeName(l.room));
-        foreach (var s in b.special) list.Add(s);
-        list.Add("At most " + b.maxLevels + (b.maxLevels == 1 ? " floor" : " floors"));
-        list.Add("Stay within $" + b.budget.ToString("N0"));
-        return list;
+        if (clientBrief == null || mission == null || mission.Current == null || bm == null || bm.grid == null) return;
+        var results = RuleChecker.Check(bm.grid, mission.Current, out int score, out int max);
+        var lines = new List<string>();
+        foreach (var r in results) lines.Add(r.item);
+        clientBrief.ShowExternalBrief(mission.Current.title, lines, mission.Current.special);
+        for (int i = 0; i < results.Count; i++)
+        {
+            clientBrief.SetRequirementMet(i, results[i].pass);
+            clientBrief.SetRequirementPoints(i, results[i].points, results[i].maxPoints); // so the score adds up row by row
+        }
+        clientBrief.SetScore(score, max);
+        briefCheckAt = Time.unscaledTime + 1f;
     }
 
+    /// <summary>Keep the open job brief's ticks live (about once a second).</summary>
+    void UpdateJobBrief()
+    {
+        if (clientBrief == null || !clientBrief.Visible || Time.unscaledTime < briefCheckAt) return;
+        if (mission != null && mission.StoryActive && mission.Current != null) RefreshJobBrief();
+    }
+
+    /// <summary>The brief's Submit button: score the house, then show the client's
+    /// verdict (and Next Level when passed) right in the brief.</summary>
     void SubmitMission()
     {
         if (mission == null || mission.Current == null) return;
         mission.Submit();
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine("— Inspection Report —");
-        foreach (var r in mission.lastResults)
-            sb.AppendLine((r.pass ? "✓ " : "× ") + r.item + " (" + r.points + "/" + r.maxPoints + ")  " + r.detail);
-        sb.AppendLine();
-        sb.AppendLine("Score: " + mission.lastScore + " / " + mission.lastMaxScore);
-        sb.AppendLine();
-        sb.AppendLine("Client: " + mission.VerdictText());
-        resultText.text = sb.ToString();
-        ScrollToTop(resultText);
-        ShowBrief(false);
-        resultPanel.gameObject.SetActive(true);
+        bool passed = mission.lastMaxScore > 0 && mission.lastScore >= mission.lastMaxScore * 0.6f;
+        RefreshJobBrief(); // ticks + score from the same check
+        clientBrief.SetVerdict(mission.VerdictText(), passed, mission.HasNextLevel);
+        ShowToast((passed ? "Passed! " : "Not yet: ") + mission.lastScore + " / " + mission.lastMaxScore
+                  + (passed ? "" : ". You need 60% to pass"));
     }
 
     void InitializeFurnitureCatalog(Transform root)

@@ -69,6 +69,10 @@ public class ClientBriefPanel : MonoBehaviour
 
     readonly List<bool> met = new List<bool>();
     readonly List<TextMeshProUGUI> rowLabels = new List<TextMeshProUGUI>();
+    readonly List<string> rowPoints = new List<string>(); // "15/15" per row, empty = not scored
+
+    [Tooltip("Tallest the requirement list gets before it scrolls (about 5 rows).")]
+    public float maxListHeight = 165f;
     TextMeshProUGUI counterLabel;
     RectTransform barFill;
     RectTransform panel;
@@ -137,14 +141,21 @@ public class ClientBriefPanel : MonoBehaviour
     }
 
     /// <summary>Show an outside brief (e.g. the current story job) in this panel.
-    /// Rebuilds only when the content changed, so ticks survive re-opening.</summary>
-    public void ShowExternalBrief(string title, List<string> reqs)
+    /// Its ticks come from automatic evaluation (SetRequirementMet), not clicks;
+    /// <paramref name="notes"/> are unscored wishes listed under the checklist.
+    /// Rebuilds only when the content changed.</summary>
+    public void ShowExternalBrief(string title, List<string> reqs, List<string> notes = null)
     {
-        bool same = HasExternal && externalName == title && externalRequirements.Count == reqs.Count;
+        notes ??= new List<string>();
+        bool same = HasExternal && externalName == title && externalRequirements.Count == reqs.Count
+                    && externalNotes.Count == notes.Count;
         if (same) for (int i = 0; i < reqs.Count && same; i++) same = externalRequirements[i] == reqs[i];
+        if (same) for (int i = 0; i < notes.Count && same; i++) same = externalNotes[i] == notes[i];
         if (same) return;
+        if (externalName != title) { verdictText = null; verdictPassed = canAdvance = false; } // a new job: no verdict yet
         externalName = title;
         externalRequirements = new List<string>(reqs);
+        externalNotes = new List<string>(notes);
         if (built) BuildPanel();
     }
 
@@ -154,7 +165,70 @@ public class ClientBriefPanel : MonoBehaviour
         if (!HasExternal) return;
         externalName = null;
         externalRequirements = null;
+        externalNotes = new List<string>();
         if (built) BuildPanel();
+    }
+
+    List<string> externalNotes = new List<string>();
+
+    // ---- job footer (outside briefs only): live score, Submit, verdict, Next Level ----
+
+    /// <summary>Called by the panel's Submit / Next Level buttons (wired by GameUI).</summary>
+    public System.Action onSubmit, onNextLevel;
+
+    int scoreNow, scoreMax;
+    string verdictText;
+    bool verdictPassed, canAdvance;
+    TextMeshProUGUI scoreLabel, verdictLabel;
+    GameObject nextLevelButton;
+
+    static readonly Color FailColor = new Color(0.95f, 0.55f, 0.50f);
+
+    /// <summary>Live score from the evaluation, shown under the checklist.</summary>
+    public void SetScore(int score, int max)
+    {
+        scoreNow = score;
+        scoreMax = max;
+        if (scoreLabel != null) scoreLabel.text = $"Score: {score} / {max}";
+    }
+
+    /// <summary>Result of the last Submit: the client's words, pass/fail, and
+    /// whether a Next Level button should appear.</summary>
+    public void SetVerdict(string text, bool passed, bool nextAvailable)
+    {
+        verdictText = text;
+        verdictPassed = passed;
+        canAdvance = passed && nextAvailable;
+        ApplyVerdict();
+    }
+
+    void ApplyVerdict()
+    {
+        if (verdictLabel != null)
+        {
+            verdictLabel.text = string.IsNullOrEmpty(verdictText) ? ""
+                : (verdictPassed ? "PASSED  " : "NOT YET  ") + "“" + verdictText + "”";
+            verdictLabel.color = verdictPassed ? MetColor : FailColor;
+        }
+        if (nextLevelButton != null) nextLevelButton.SetActive(canAdvance);
+    }
+
+    RectTransform FooterButton(string name, string text, float rightInset, float y, float width, Color color, System.Action onClick)
+    {
+        var b = NewUI(name, panel);
+        b.anchorMin = b.anchorMax = b.pivot = new Vector2(1, 1);
+        b.anchoredPosition = new Vector2(-rightInset, y);
+        b.sizeDelta = new Vector2(width, 34);
+        b.gameObject.AddComponent<Image>().color = color;
+        b.gameObject.AddComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
+        float by = 0;
+        var label = NewText("Label", b, text, 17, TitleColor, ref by, 34);
+        label.rectTransform.offsetMin = new Vector2(0, -34);
+        label.rectTransform.offsetMax = Vector2.zero;
+        label.alignment = TextAlignmentOptions.Center;
+        label.fontStyle = FontStyles.Bold;
+        label.raycastTarget = false;
+        return b;
     }
 
     /// <summary>Switches to the next client brief and resets its checklist.</summary>
@@ -209,22 +283,68 @@ public class ClientBriefPanel : MonoBehaviour
         nextLabel.alignment = TextAlignmentOptions.Center;
         nextLabel.raycastTarget = false;
 
-        met.Clear(); rowLabels.Clear();
+        // Requirement rows (and an outside brief's wishes) sit in a scroll list of
+        // bounded height, so a long brief never pushes the panel off screen.
+        float listTop = y;
+        var viewport = NewUI("RequirementList", panel);
+        viewport.anchorMin = new Vector2(0, 1); viewport.anchorMax = new Vector2(1, 1); viewport.pivot = new Vector2(0.5f, 1);
+        viewport.gameObject.AddComponent<RectMask2D>();
+        viewport.gameObject.AddComponent<Image>().color = Color.clear; // drag target for scrolling
+        var content = NewUI("Content", viewport);
+        content.anchorMin = new Vector2(0, 1); content.anchorMax = new Vector2(1, 1); content.pivot = new Vector2(0.5f, 1);
+        content.offsetMin = content.offsetMax = Vector2.zero;
+
+        float ly = 0;
+        met.Clear(); rowLabels.Clear(); rowPoints.Clear();
         var reqs = CurrentRequirements;
         for (int i = 0; i < reqs.Count; i++)
         {
             met.Add(false);
+            rowPoints.Add("");
             int index = i;
-            var label = NewText("Requirement_" + (i + 1), panel, "", 20, TextColor, ref y, 32);
+            var label = NewText("Requirement_" + (i + 1), content, "", 20, TextColor, ref ly, 32);
             var btn = label.gameObject.AddComponent<Button>();
             btn.transition = Selectable.Transition.None;
             btn.onClick.AddListener(() => ToggleRequirement(index));
             rowLabels.Add(label);
         }
+        // unscored wishes of an outside brief, under the scored rows
+        if (HasExternal && externalNotes.Count > 0)
+        {
+            ly -= 8;
+            foreach (var note in externalNotes)
+            {
+                var n = NewText("Wish", content, "Wish: " + note, 17, TextColor * 0.85f, ref ly, 26);
+                n.fontStyle = FontStyles.Italic;
+                n.raycastTarget = false;
+            }
+        }
+
+        float contentH = -ly;
+        float viewH = Mathf.Min(contentH, maxListHeight);
+        content.sizeDelta = new Vector2(0, contentH);
+        viewport.offsetMin = new Vector2(0, listTop - viewH);
+        viewport.offsetMax = new Vector2(0, listTop);
+        var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+        scroll.content = content;
+        scroll.viewport = viewport;
+        scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 28;
+        y = listTop - viewH;
+        bool overflow = contentH > viewH + 1;
 
         y -= 6;
+        float counterY = y;
         counterLabel = NewText("RequirementsCounter", panel, "", 20, TitleColor, ref y, 30);
         counterLabel.fontStyle = FontStyles.Bold;
+        if (overflow) // tell the player the list goes on
+        {
+            float hy = counterY;
+            var hint = NewText("ScrollHint", panel, "scroll for more ▾", 15, TextColor * 0.7f, ref hy, 30);
+            hint.alignment = TextAlignmentOptions.MidlineRight;
+            hint.raycastTarget = false;
+        }
 
         var barBg = NewUI("ProgressBar", panel);
         barBg.anchorMin = new Vector2(0, 1); barBg.anchorMax = new Vector2(1, 1); barBg.pivot = new Vector2(0, 1);
@@ -234,6 +354,29 @@ public class ClientBriefPanel : MonoBehaviour
         barFill.anchorMin = Vector2.zero; barFill.anchorMax = new Vector2(0, 1);
         barFill.offsetMin = barFill.offsetMax = Vector2.zero;
         barFill.gameObject.AddComponent<Image>().color = MetColor;
+        y -= 12;
+
+        // job footer: live score on the left, Submit (+ Next Level) on the right,
+        // the client's verdict after a Submit underneath
+        scoreLabel = null; verdictLabel = null; nextLevelButton = null;
+        if (HasExternal)
+        {
+            y -= 14;
+            float rowY = y;
+            scoreLabel = NewText("Score", panel, "", 22, TitleColor, ref y, 34);
+            scoreLabel.fontStyle = FontStyles.Bold;
+            scoreLabel.raycastTarget = false;
+            FooterButton("SubmitButton", "Submit", 20, rowY, 110, new Color(0.30f, 0.55f, 0.42f, 0.95f), () => onSubmit?.Invoke());
+            nextLevelButton = FooterButton("NextLevelButton", "Next Level", 140, rowY, 130, ButtonColor * 2f,
+                () => onNextLevel?.Invoke()).gameObject;
+            y -= 6;
+            verdictLabel = NewText("Verdict", panel, "", 17, MetColor, ref y, 44);
+            verdictLabel.fontStyle = FontStyles.Italic;
+            verdictLabel.alignment = TextAlignmentOptions.TopLeft;
+            verdictLabel.raycastTarget = false;
+            SetScore(scoreNow, scoreMax);
+            ApplyVerdict();
+        }
 
         panel.sizeDelta = new Vector2(panelSize.x, Mathf.Max(panelSize.y, -y + 24));
         panel.gameObject.SetActive(visible);
@@ -243,6 +386,7 @@ public class ClientBriefPanel : MonoBehaviour
 
     public void ToggleRequirement(int index)
     {
+        if (HasExternal) return; // an outside brief is ticked by evaluation, not by hand
         if (index < 0 || index >= met.Count) return;
         SetRequirementMet(index, !met[index]);
     }
@@ -255,12 +399,23 @@ public class ClientBriefPanel : MonoBehaviour
         Refresh();
     }
 
+    /// <summary>Points a requirement earned, shown at the right end of its row
+    /// (e.g. "15/15"), so the score can be read line by line.</summary>
+    public void SetRequirementPoints(int index, int points, int maxPoints)
+    {
+        if (index < 0 || index >= rowPoints.Count) return;
+        rowPoints[index] = points + "/" + maxPoints;
+        Refresh();
+    }
+
     void Refresh()
     {
         var reqs = CurrentRequirements;
         for (int i = 0; i < rowLabels.Count; i++)
         {
-            rowLabels[i].text = (met[i] ? "<color=#8CD9B3>[x]</color> " : "[  ] ") + reqs[i];
+            string pts = i < rowPoints.Count && rowPoints[i].Length > 0
+                ? "<pos=86%><color=" + (met[i] ? "#8CD9B3" : "#E8908A") + ">" + rowPoints[i] + "</color>" : "";
+            rowLabels[i].text = (met[i] ? "<color=#8CD9B3>[x]</color> " : "[  ] ") + reqs[i] + pts;
             rowLabels[i].color = met[i] ? MetColor : TextColor;
         }
         counterLabel.text = $"Requirements Met: {MetCount} / {TotalCount}";
