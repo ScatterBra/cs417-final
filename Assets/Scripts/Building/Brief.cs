@@ -14,6 +14,10 @@ public class Brief
     public List<RoomRequirement> requiredRooms = new List<RoomRequirement>();
     public List<LightingRequirement> lighting = new List<LightingRequirement>();
     public List<string> special = new List<string>();
+
+    // Building supply stock for this job (TDD 1e). All zero = an older save.
+    public int wood, plaster, glass, roofTile;
+    public bool HasSupplies => wood + plaster + glass + roofTile > 0;
 }
 
 [Serializable] public class RoomRequirement { public string type; public int count; }
@@ -89,6 +93,8 @@ public static class BriefGenerator
             ? FirstJobBudget // the first job is generous so new players can experiment
             : 26000 + roomsTotal * 9000 + b.maxLevels * 6000 + rng.Next(0, 6000);
 
+        FillSupplies(b, d);
+
         int specials = Mathf.Min(1 + d / 2 + (d == 3 ? 1 : 0), 3);
         var pool = new List<string>(SpecialPool);
         for (int i = 0; i < specials && pool.Count > 0; i++)
@@ -98,6 +104,23 @@ public static class BriefGenerator
             pool.RemoveAt(k);
         }
         return b;
+    }
+
+    /// <summary>Supply stock for a job: generous on the first one, then scaled to
+    /// the rooms and floors asked for. Also used to upgrade older saved briefs.</summary>
+    public static void FillSupplies(Brief b, int difficulty)
+    {
+        if (difficulty <= 0)
+        {
+            b.wood = 200; b.plaster = 300; b.glass = 40; b.roofTile = 150;
+            return;
+        }
+        int rooms = 0;
+        foreach (var r in b.requiredRooms) rooms += r.count;
+        b.wood = 60 + rooms * 25 + b.maxLevels * 25;
+        b.plaster = 80 + rooms * 40 + b.maxLevels * 30;
+        b.glass = 10 + rooms * 4 + b.lighting.Count * 4;
+        b.roofTile = 60 + rooms * 20;
     }
 
     /// <summary>Template verdict in the client's voice; the AI reviewer will

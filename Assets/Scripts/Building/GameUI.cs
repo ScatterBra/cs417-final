@@ -18,7 +18,7 @@ using UnityEngine.UI;
 /// size on any phone resolution. Buttons call the same public methods as the
 /// editor keyboard shortcuts.
 /// </summary>
-public class GameUI : MonoBehaviour
+public partial class GameUI : MonoBehaviour
 {
     public static GameUI Instance { get; private set; }
 
@@ -202,6 +202,7 @@ public class GameUI : MonoBehaviour
         MakeIconButton(filePanel, "Menu", new Vector2(265f, 0f), new Vector2(48f, 48f), ReturnToMenu);
 
         BuildMissionPanels(root);
+        BuildInspectPanel(root); // View-mode piece stats
         BuildResetDialog(root); // above the HUD, below the main menu
         BuildMainMenu(root); // draws on top of every static panel
 
@@ -225,6 +226,7 @@ public class GameUI : MonoBehaviour
         var brt = (RectTransform)budgetText.transform;
         brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f, 1f);
         brt.anchoredPosition = new Vector2(0f, -56f);
+        BuildSuppliesLabel(dyn); // building supplies, under the budget
 
         var hintPanel = MakePanel(dyn, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -146f), new Vector2(700f, 48f));
@@ -275,7 +277,9 @@ public class GameUI : MonoBehaviour
                 budgetText.color = cost > mission.Current.budget ? new Color(1f, 0.4f, 0.35f) : Color.white;
             }
             else budgetText.text = "";
+            UpdateSupplies(menuOpen);
         }
+        UpdateInspectPanel();
 
         // free mode hides mission buttons
         bool story = mission != null && mission.StoryActive;

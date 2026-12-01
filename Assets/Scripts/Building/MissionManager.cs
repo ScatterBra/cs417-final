@@ -64,6 +64,12 @@ public class MissionManager : MonoBehaviour
                     Current.budget = BriefGenerator.FirstJobBudget;
                     Persist();
                 }
+                // briefs saved before building supplies existed get their stock now
+                if (Current != null && !Current.HasSupplies)
+                {
+                    BriefGenerator.FillSupplies(Current, difficulty);
+                    Persist();
+                }
             }
         }
         if (Current == null) NewBrief();

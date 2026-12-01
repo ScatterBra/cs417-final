@@ -170,16 +170,64 @@ public class BuildManager : MonoBehaviour
         if (!string.IsNullOrEmpty(msg)) ShowToast(msg);
     }
 
-    /// <summary>Out-of-budget catch (story commissions only; free mode has no budget).
-    /// Null when <paramref name="addCost"/> still fits.</summary>
-    string BudgetError(int addCost, string what)
+    /// <summary>Out-of-budget / out-of-supplies catch (story commissions only; free
+    /// mode has neither). Null when both the money and the materials still fit.</summary>
+    string BudgetError(int addCost, string what, GridSystem.MaterialBill bill = default)
     {
-        if (addCost <= 0 || grid == null || mission == null || !mission.StoryActive || mission.Current == null)
+        if (grid == null || mission == null || !mission.StoryActive || mission.Current == null)
             return null;
-        int left = mission.Current.budget - grid.ComputeTotalCost();
-        if (addCost <= left) return null;
-        return "Out of budget: " + what + " costs $" + addCost.ToString("N0") + " but only $"
-             + Mathf.Max(left, 0).ToString("N0") + " is left. Erase something or build smaller.";
+        if (addCost > 0)
+        {
+            int left = mission.Current.budget - grid.ComputeTotalCost();
+            if (addCost > left)
+                return "Out of budget: " + what + " costs $" + addCost.ToString("N0") + " but only $"
+                     + Mathf.Max(left, 0).ToString("N0") + " is left. Erase something or build smaller.";
+        }
+        var b = mission.Current;
+        if (!b.HasSupplies) return null;
+        var used = grid.ComputeMaterialUse();
+        return Short("wood", bill.wood, b.wood - used.wood, what)
+            ?? Short("plaster", bill.plaster, b.plaster - used.plaster, what)
+            ?? Short("glass", bill.glass, b.glass - used.glass, what)
+            ?? Short("roof tile", bill.tile, b.roofTile - used.tile, what);
+    }
+
+    static string Short(string supply, int need, int left, string what) =>
+        need <= 0 || need <= left ? null
+        : "Out of " + supply + ": " + what + " needs " + need + " " + supply + " but only "
+          + Mathf.Max(left, 0) + " is left. Erase something or pick pieces that use other materials.";
+
+    // ---- inspect (TDD 1d): View mode taps select a piece for the stats panel ----
+
+    Component inspected;
+    /// <summary>The piece shown in the inspect panel (null = panel closed).</summary>
+    public Component Inspected => inspected != null ? inspected : null; // Unity-null after erase
+    public void CloseInspect() => inspected = null;
+
+    /// <summary>Nearest structural piece under the ray (null on ground, furniture, sky).</summary>
+    static Component PickPiece(Ray ray)
+    {
+        RaycastHit best = default;
+        bool any = false;
+        foreach (var h in Physics.RaycastAll(ray, 500f))
+        {
+            if (h.collider is CharacterController) continue; // the walker / XR rig
+            if (!any || h.distance < best.distance) { best = h; any = true; }
+        }
+        return any ? GridSystem.PieceOf(best.collider) : null;
+    }
+
+    /// <summary>Green ghost box around the inspected piece.</summary>
+    void OutlineInspected()
+    {
+        bool got = false;
+        Bounds b = default;
+        foreach (var r in inspected.GetComponentsInChildren<Renderer>())
+        {
+            if (!got) { b = r.bounds; got = true; }
+            else b.Encapsulate(r.bounds);
+        }
+        if (got) ShowGhost(b.center, b.size + Vector3.one * 0.06f, true);
     }
 
     int OpeningPrice(WallOpening o) =>
@@ -251,7 +299,7 @@ public class BuildManager : MonoBehaviour
         else if (tool == Tool.Stair && hasPendingStair)
         {
             string err = grid.StairRuleError(pendingStairCell.x, pendingStairCell.y, stairRot, currentLevel)
-                         ?? BudgetError(grid.stairPrice, "a staircase");
+                         ?? BudgetError(grid.stairPrice, "a staircase", GridSystem.BillForStair());
             if (err != null) Reject(err, FeedbackPos());
             else if (grid.CanPlaceStair(pendingStairCell.x, pendingStairCell.y, stairRot, currentLevel))
             {
@@ -363,6 +411,7 @@ public class BuildManager : MonoBehaviour
     {
         overviewMode = !overviewMode;
         if (grid != null) grid.SetGridLinesVisible(!overviewMode);
+        if (!overviewMode && inspected != null) { inspected = null; HideGhost(); } // panel only lives in View mode
     }
 
     public void SaveGame()
@@ -627,13 +676,15 @@ public class BuildManager : MonoBehaviour
         }
 
         // View mode: free look — one-finger pan above still works, but every
-        // build/erase interaction is suppressed
+        // build/erase interaction is suppressed. A tap inspects a piece instead.
         if (overviewMode)
         {
             floorDragging = false;
-            if (!hasPendingFurn) HideGhost();
             if (!hasPendingStair) HideStairGhost();
             HideRoofGhost();
+            if (tapNow) inspected = PickPiece(vrPointer ? vrRay : cam.ScreenPointToRay(pointerPos));
+            if (Inspected != null) OutlineInspected();
+            else if (!hasPendingFurn) HideGhost();
             return;
         }
 
@@ -695,7 +746,7 @@ public class BuildManager : MonoBehaviour
                     {
                         if (canPlace)
                         {
-                            string money = BudgetError(grid.wallPrice, "a wall");
+                            string money = BudgetError(grid.wallPrice, "a wall", GridSystem.BillForWall(WallOpening.None));
                             if (money != null) Reject(money, wc);
                             else FeedbackFX.I.Placed(grid.PlaceWall(x, z, dir, currentLevel, WallOpening.None, selectedWallStyle),
                                 FeedbackFX.Piece.Wall);
@@ -764,7 +815,8 @@ public class BuildManager : MonoBehaviour
                             }
 
                         string money = BudgetError(toLay.Count * grid.floorPrice,
-                            toLay.Count == 1 ? "a floor tile" : toLay.Count + " floor tiles");
+                            toLay.Count == 1 ? "a floor tile" : toLay.Count + " floor tiles",
+                            GridSystem.BillForFloor() * toLay.Count);
                         if (money != null) { Reject(money, center); toLay.Clear(); }
                         foreach (var c in toLay)
                         {
@@ -817,7 +869,8 @@ public class BuildManager : MonoBehaviour
                             bool restyleOnly = wall.opening == opening && !string.IsNullOrEmpty(style) && wall.styleName != style;
                             var after = restyleOnly ? opening : (wall.opening == opening ? WallOpening.None : opening);
                             string money = BudgetError(OpeningPrice(after) - OpeningPrice(wall.opening),
-                                tool == Tool.Door ? "a door" : tool == Tool.Shoji ? "a shoji door" : "a window");
+                                tool == Tool.Door ? "a door" : tool == Tool.Shoji ? "a shoji door" : "a window",
+                                GridSystem.BillForWall(after) - GridSystem.BillForWall(wall.opening));
                             if (money != null) Reject(money, wc);
                             else
                             {
@@ -856,7 +909,7 @@ public class BuildManager : MonoBehaviour
                     {
                         if (canPlace)
                         {
-                            string money = BudgetError(grid.EdgePrice(kind), "a " + GridSystem.EdgeLabel(kind));
+                            string money = BudgetError(grid.EdgePrice(kind), "a " + GridSystem.EdgeLabel(kind), GridSystem.BillForEdge(kind));
                             if (money != null) Reject(money, ec);
                             else FeedbackFX.I.Placed(grid.PlaceEdge(kind, x, z, dir, currentLevel, style), FeedbackFX.Piece.LowEdge);
                         }
@@ -889,7 +942,7 @@ public class BuildManager : MonoBehaviour
                     {
                         if (canPlace)
                         {
-                            string money = BudgetError(grid.pillarPrice, "a pillar");
+                            string money = BudgetError(grid.pillarPrice, "a pillar", GridSystem.BillForPillar());
                             if (money != null) Reject(money, pc);
                             else FeedbackFX.I.Placed(grid.PlacePillar(vx, vz, currentLevel, selectedPillarStyle), FeedbackFX.Piece.Pillar);
                         }
@@ -922,7 +975,7 @@ public class BuildManager : MonoBehaviour
                     {
                         if (canPlace)
                         {
-                            string money = BudgetError(grid.balconyPrice, "a balcony tile");
+                            string money = BudgetError(grid.balconyPrice, "a balcony tile", GridSystem.BillForBalcony());
                             if (money != null) Reject(money, bc);
                             else FeedbackFX.I.Placed(grid.PlaceBalcony(bx, bz, currentLevel, selectedBalconyStyle), FeedbackFX.Piece.Balcony);
                         }
@@ -992,7 +1045,7 @@ public class BuildManager : MonoBehaviour
 
                 if (tapNow)
                 {
-                    string money = BudgetError(grid.RoofCostDelta(currentLevel), "this roof");
+                    string money = BudgetError(grid.RoofCostDelta(currentLevel), "this roof", grid.RoofBillDelta(currentLevel, RoofShapeOf(tool)));
                     if (money != null) Reject(money, p);
                     else
                     {
