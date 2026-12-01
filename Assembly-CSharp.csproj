@@ -87,6 +87,7 @@
     <Compile Include="Assets\Scripts\Building\GridSystem.Edges.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_TextInfoDebugTool.cs" />
     <Compile Include="Assets\Scripts\Building\GridSystem.Materials.cs" />
+    <Compile Include="Assets\Scripts\Building\TourCamera.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexShakeA.cs" />
     <Compile Include="Assets\Scripts\Building\MissionManager.cs" />
     <Compile Include="Assets\Scripts\Building\SurfaceStyle.cs" />

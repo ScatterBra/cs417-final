@@ -714,9 +714,30 @@ public partial class GameUI : MonoBehaviour
 
     /// <summary>The brief's Submit button: score the house, then show the client's
     /// verdict (and Next Level when passed) right in the brief.</summary>
+    /// <summary>Submit: first the tour glides through the house (skippable), then the
+    /// house is scored and the verdict shows in the brief.</summary>
     void SubmitMission()
     {
         if (mission == null || mission.Current == null) return;
+        if (TourCamera.Instance != null && !TourCamera.Active)
+        {
+            ShowBrief(false);
+            ShowToast("Tour: the client walks through your house. Click or Esc to skip.");
+            TourCamera.Instance.Play(() => { ScoreSubmission(); ShowBrief(true); });
+        }
+        else ScoreSubmission();
+    }
+
+    public bool MenuOpen => menuPanel != null && menuPanel.gameObject.activeSelf;
+
+    /// <summary>Hide the HUD for the tour (the brief is closed separately).</summary>
+    public void SetHudHidden(bool hidden)
+    {
+        if (rootCanvas != null) rootCanvas.enabled = !hidden;
+    }
+
+    void ScoreSubmission()
+    {
         mission.Submit();
         bool passed = mission.lastMaxScore > 0 && mission.lastScore >= mission.lastMaxScore * 0.6f;
         RefreshJobBrief(); // ticks + score from the same check

@@ -163,6 +163,9 @@ public class BuildManager : MonoBehaviour
         // ambient highlights (room glow, floor flash, roof shimmer, support warnings)
         if (FindFirstObjectByType<StructureHighlights>() == null)
             new GameObject("StructureHighlights").AddComponent<StructureHighlights>();
+        // tour mode (constant-speed walk-through before submitting; T previews it)
+        if (FindFirstObjectByType<TourCamera>() == null)
+            new GameObject("TourCamera").AddComponent<TourCamera>();
 
         var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
         go.name = "PlacementGhost";
@@ -548,7 +551,7 @@ public class BuildManager : MonoBehaviour
     }
 
     float TargetReveal(int level) =>
-        (overviewMode || (walk != null && walk.Walking) || level <= currentLevel) ? 1f : 0f;
+        (overviewMode || (walk != null && walk.Walking) || TourCamera.Active || level <= currentLevel) ? 1f : 0f;
 
     void ApplyLevel(bool snap = false)
     {
@@ -573,6 +576,12 @@ public class BuildManager : MonoBehaviour
     void Update()
     {
         if (!SessionStarted) return; // main menu is up
+        if (TourCamera.Active) // the tour owns the camera: no building meanwhile
+        {
+            floorDragging = false;
+            HideGhost(); HideStairGhost(); HideRoofGhost();
+            return;
+        }
 
         var kb = Keyboard.current;
         if (kb != null)
