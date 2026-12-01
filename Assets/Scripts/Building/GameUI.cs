@@ -113,6 +113,7 @@ public partial class GameUI : MonoBehaviour
             float x = -total * 0.5f + bw * 0.5f + i * (bw + gap);
             UnityEngine.Events.UnityAction onClick = () =>
             {
+                if (IsToolLocked(entry.tool)) { ShowLockedHint(entry.tool); return; } // tutorial gate
                 bm.SetTool(entry.tool);
                 if (entry.tool == BuildManager.Tool.Furniture) ToggleCatalog();
                 else SetCatalogVisible(false);
@@ -204,6 +205,7 @@ public partial class GameUI : MonoBehaviour
         BuildMissionPanels(root);
         BuildInspectPanel(root); // View-mode piece stats
         BuildResetDialog(root); // above the HUD, below the main menu
+        BuildTutorialCard(root);
         BuildMainMenu(root); // draws on top of every static panel
 
         // ---- dynamic layer: nested canvas for the high-frequency labels
@@ -259,6 +261,7 @@ public partial class GameUI : MonoBehaviour
             bg.color = ToolbarGroupOf(bm.tool) == tool ? AccentColor : normal;
         foreach (var (tool, bg) in variantButtons)
             bg.color = bm.tool == tool ? AccentColor : ButtonColor;
+        UpdateTutorial(); // after the tints: greys out locked tools, pops first-use cards
         if (overviewBtnBg != null)
             overviewBtnBg.color = bm.OverviewOn ? AccentColor : Color.white;
         if (levelLabel != null && bm.grid != null)
@@ -330,6 +333,7 @@ public partial class GameUI : MonoBehaviour
         {
             SetResetDialogVisible(false);
             bm.ResetPlot();
+            if (mission != null && mission.IsTutorial) ResetTutorialProgress(); // replay the tutorial from the start
         });
         clearBtn.GetComponent<Image>().color = new Color(0.78f, 0.30f, 0.26f, 0.95f); // destructive: red, not the orange accent
 
@@ -475,8 +479,13 @@ public partial class GameUI : MonoBehaviour
         var title = MakeLabel(menuPanel, "Concrete Heart", 60, new Vector2(-400f, 150f), new Vector2(800f, 90f));
         title.fontStyle = FontStyles.Bold;
 
-        MakePillButton(menuPanel, "STORY MODE", new Vector2(-500f, -20f), new Vector2(340f, 84f), () => StartSession(false));
-        MakePillButton(menuPanel, "FREE BUILD", new Vector2(-500f, -150f), new Vector2(340f, 84f), () => StartSession(true));
+        var storyBtn = MakePillButton(menuPanel, "STORY MODE", new Vector2(-500f, -20f), new Vector2(340f, 84f), () => SetLevelSelectVisible(true));
+        var freeBtn = MakePillButton(menuPanel, "FREE BUILD", new Vector2(-500f, -150f), new Vector2(340f, 84f), () => StartSession(true));
+        // hidden while the level select is up, so they don't show through its cards
+        menuMainItems.Add(title.gameObject);
+        menuMainItems.Add(storyBtn.gameObject);
+        menuMainItems.Add(freeBtn.gameObject);
+        BuildLevelSelect(menuPanel); // story levels, side by side
 
         StartCoroutine(CaptureMenuBackdrop());
     }
@@ -620,12 +629,7 @@ public partial class GameUI : MonoBehaviour
 
         resultPanel = MakePanel(root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(580f, 480f));
         resultText = MakeScrollText(resultPanel, new Vector2(0f, 26f), new Vector2(530f, 380f), 23f, fontSerif);
-        MakeButton(resultPanel, "Next Job", new Vector2(-74f, -206f), new Vector2(132f, 48f), () =>
-        {
-            mission.NewBrief();
-            resultPanel.gameObject.SetActive(false);
-            ShowBrief(true);
-        }, fontSerif);
+        MakeButton(resultPanel, "Next Level", new Vector2(-74f, -206f), new Vector2(132f, 48f), GoToNextLevel, fontSerif);
         MakeButton(resultPanel, "Close", new Vector2(74f, -206f), new Vector2(132f, 48f), () => resultPanel.gameObject.SetActive(false), fontSerif);
         resultPanel.gameObject.SetActive(false);
     }

@@ -126,15 +126,23 @@ public class BuildManager : MonoBehaviour
         // Loading waits for the main menu: BeginSession() picks the mode's save.
     }
 
+    /// <summary>True when the last BeginSession found a saved plot to restore.</summary>
+    public bool LastSessionRestored { get; private set; }
+
     /// <summary>Enter story or free mode from the main menu; each mode keeps its
-    /// own building saves.</summary>
-    public void BeginSession(bool freeMode)
+    /// own building saves. Story levels (storyLevel >= 0) each get their own slots.</summary>
+    public void BeginSession(bool freeMode, int storyLevel = -1)
     {
         FreeMode = freeMode;
-        saveSlot = freeMode ? "building_free" : "building_story";
-        autoSlot = freeMode ? "autosave_free" : "autosave_story";
-        if (grid != null && BuildingSerializer.LoadFromFile(grid, autoSlot))
-            ShowToast("Progress restored");
+        string story = storyLevel >= 0 ? "story_L" + storyLevel : "story";
+        saveSlot = freeMode ? "building_free" : "building_" + story;
+        autoSlot = freeMode ? "autosave_free" : "autosave_" + story;
+        LastSessionRestored = grid != null && BuildingSerializer.LoadFromFile(grid, autoSlot);
+        // level 1 inherits the single story autosave from before levels existed
+        if (!LastSessionRestored && storyLevel == 1 && grid != null)
+            LastSessionRestored = BuildingSerializer.LoadFromFile(grid, "autosave_story");
+        if (LastSessionRestored) ShowToast("Progress restored");
+        else if (grid != null) grid.ClearAll(); // a fresh plot, not the last level's house
         currentLevel = 0;
         overviewMode = false;
         ApplyLevel(true);
@@ -495,6 +503,8 @@ public class BuildManager : MonoBehaviour
             if (kb.f9Key.wasPressedThisFrame) LoadGame();
             if (kb.tabKey.wasPressedThisFrame) ToggleOverviewMode();
         }
+        // tutorial gate: a shortcut can't sneak past a locked tool
+        if (GameUI.Instance != null && GameUI.Instance.IsToolLocked(tool)) tool = Tool.Floor;
 
         if (cam == null || grid == null) return;
 

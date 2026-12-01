@@ -4,12 +4,32 @@ using System.IO;
 using UnityEngine;
 
 /// <summary>
-/// Mission loop state: current brief, difficulty progression, submit/verdict.
-/// Persists to mission.json so the current contract survives restarts.
+/// Mission loop state: the story levels, the current brief, submit/verdict.
+/// Story mode is a fixed row of levels (a tutorial plus client jobs of rising
+/// difficulty), picked from the level-select screen. Each level keeps its own
+/// mission_L{n}.json, so the current contract of every level survives restarts.
 /// AI review plugs in at Submit() later; for now scoring is fully local.
 /// </summary>
 public class MissionManager : MonoBehaviour
 {
+    /// <summary>One story level on the level-select screen.</summary>
+    public struct LevelDef
+    {
+        public string name;
+        public string blurb;
+        public int difficulty;
+        public bool tutorial;
+    }
+
+    public static readonly LevelDef[] Levels =
+    {
+        new LevelDef { name = "Tutorial", blurb = "Learn the tools one by one", difficulty = 0, tutorial = true },
+        new LevelDef { name = "First Client", blurb = "A small single-storey home", difficulty = 0 },
+        new LevelDef { name = "Growing Family", blurb = "More rooms, maybe a second floor", difficulty = 1 },
+        new LevelDef { name = "Sunlit Living", blurb = "Rooms that face the light", difficulty = 2 },
+        new LevelDef { name = "Dream House", blurb = "Three floors, tight budget", difficulty = 3 },
+    };
+
     public Brief Current { get; private set; }
     public int difficulty;
     public List<CheckResult> lastResults;
@@ -19,6 +39,7 @@ public class MissionManager : MonoBehaviour
 
     GridSystem grid;
     bool passedCurrent;
+    int bestScore, bestMax;
 
     [Serializable]
     class MissionSave
@@ -27,60 +48,111 @@ public class MissionManager : MonoBehaviour
         public bool passedCurrent;
         public bool hasBrief;
         public Brief brief;
+        public bool passedEver;
+        public int bestScore, bestMax;
     }
 
-    static string SavePath => Path.Combine(Application.persistentDataPath, "mission.json");
+    /// <summary>What the level-select card shows.</summary>
+    public struct LevelStatus
+    {
+        public bool started;
+        public bool passed;
+        public string client;
+        public int bestScore, bestMax;
+    }
 
     public bool StoryActive { get; private set; }
+    public int LevelIndex { get; private set; } = -1;
+    public bool IsTutorial => StoryActive && LevelIndex >= 0 && Levels[LevelIndex].tutorial;
+    public bool HasNextLevel => StoryActive && LevelIndex + 1 < Levels.Length;
+
+    static string SavePathFor(int level) => Path.Combine(Application.persistentDataPath, $"mission_L{level}.json");
+    static string LegacySavePath => Path.Combine(Application.persistentDataPath, "mission.json");
+
+    /// <summary>Level 1 inherits the single save the game had before levels existed.</summary>
+    static string ExistingSavePath(int level)
+    {
+        string p = SavePathFor(level);
+        if (File.Exists(p)) return p;
+        return level == 1 && File.Exists(LegacySavePath) ? LegacySavePath : null;
+    }
+
+    static MissionSave ReadSave(int level)
+    {
+        string p = ExistingSavePath(level);
+        if (p == null) return null;
+        try { return JsonUtility.FromJson<MissionSave>(File.ReadAllText(p)); }
+        catch (Exception) { return null; }
+    }
+
+    public static LevelStatus PeekLevel(int level)
+    {
+        var s = ReadSave(level);
+        if (s == null) return default;
+        return new LevelStatus
+        {
+            started = s.hasBrief,
+            passed = s.passedEver || s.passedCurrent,
+            client = s.hasBrief && s.brief != null ? s.brief.persona : null,
+            bestScore = s.bestScore,
+            bestMax = s.bestMax,
+        };
+    }
 
     void Start()
     {
         grid = FindFirstObjectByType<GridSystem>();
-        // Briefs only exist in story mode; BeginSession decides.
+        // Briefs only exist in story mode; BeginSession / BeginLevel decide.
     }
 
-    /// <summary>Called by the main menu. Story mode restores/creates a brief;
-    /// free mode runs without missions or budget.</summary>
+    /// <summary>Free mode (story = false) runs without missions or budget.
+    /// Story without a level picks level 1, for callers from before levels existed.</summary>
     public void BeginSession(bool story)
     {
-        StoryActive = story;
-        if (!story)
+        if (story) { BeginLevel(1); return; }
+        StoryActive = false;
+        LevelIndex = -1;
+        Current = null;
+        lastResults = null;
+    }
+
+    /// <summary>Enter a story level: restore its saved contract or create one.</summary>
+    public void BeginLevel(int level)
+    {
+        StoryActive = true;
+        LevelIndex = Mathf.Clamp(level, 0, Levels.Length - 1);
+        difficulty = Levels[LevelIndex].difficulty;
+        Current = null;
+        lastResults = null;
+        passedCurrent = false;
+        bestScore = bestMax = 0;
+
+        var s = ReadSave(LevelIndex);
+        if (s != null)
         {
-            Current = null;
-            lastResults = null;
-            return;
-        }
-        if (Current == null && File.Exists(SavePath))
-        {
-            var s = JsonUtility.FromJson<MissionSave>(File.ReadAllText(SavePath));
-            if (s != null)
+            passedCurrent = s.passedCurrent || s.passedEver;
+            bestScore = s.bestScore;
+            bestMax = s.bestMax;
+            if (s.hasBrief) Current = s.brief;
+            if (Current != null)
             {
-                difficulty = s.difficulty;
-                passedCurrent = s.passedCurrent;
-                if (s.hasBrief) Current = s.brief;
                 // first jobs saved before the budget raise get the current first-job budget
-                if (Current != null && difficulty == 0 && Current.budget < BriefGenerator.FirstJobBudget)
-                {
+                if (difficulty == 0 && Current.budget < BriefGenerator.FirstJobBudget)
                     Current.budget = BriefGenerator.FirstJobBudget;
-                    Persist();
-                }
                 // briefs saved before building supplies existed get their stock now
-                if (Current != null && !Current.HasSupplies)
-                {
-                    BriefGenerator.FillSupplies(Current, difficulty);
-                    Persist();
-                }
+                if (!Current.HasSupplies) BriefGenerator.FillSupplies(Current, difficulty);
             }
         }
         if (Current == null) NewBrief();
-        else NotifyBackdrop();
+        else { Persist(); NotifyBackdrop(); }
     }
 
+    /// <summary>A fresh contract for the current level (same difficulty).</summary>
     public void NewBrief()
     {
-        if (passedCurrent) difficulty++;
-        passedCurrent = false;
-        Current = BriefGenerator.Generate(difficulty);
+        Current = Levels[Mathf.Max(LevelIndex, 0)].tutorial
+            ? BriefGenerator.Tutorial()
+            : BriefGenerator.Generate(difficulty);
         lastResults = null;
         Persist();
         NotifyBackdrop();
@@ -97,7 +169,13 @@ public class MissionManager : MonoBehaviour
     {
         if (grid == null || Current == null) return;
         lastResults = RuleChecker.Check(grid, Current, out lastScore, out lastMaxScore);
-        passedCurrent = lastScore >= lastMaxScore * 0.6f;
+        bool passed = lastScore >= lastMaxScore * 0.6f;
+        passedCurrent |= passed;
+        if (lastMaxScore > 0 && (bestMax == 0 || (float)lastScore / lastMaxScore > (float)bestScore / bestMax))
+        {
+            bestScore = lastScore;
+            bestMax = lastMaxScore;
+        }
         Persist();
     }
 
@@ -110,7 +188,12 @@ public class MissionManager : MonoBehaviour
 
     void Persist()
     {
-        var s = new MissionSave { difficulty = difficulty, passedCurrent = passedCurrent, hasBrief = Current != null, brief = Current };
-        File.WriteAllText(SavePath, JsonUtility.ToJson(s, true));
+        if (!StoryActive || LevelIndex < 0) return;
+        var s = new MissionSave
+        {
+            difficulty = difficulty, passedCurrent = passedCurrent, passedEver = passedCurrent,
+            hasBrief = Current != null, brief = Current, bestScore = bestScore, bestMax = bestMax,
+        };
+        File.WriteAllText(SavePathFor(LevelIndex), JsonUtility.ToJson(s, true));
     }
 }

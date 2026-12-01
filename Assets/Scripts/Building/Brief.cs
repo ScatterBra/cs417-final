@@ -106,6 +106,23 @@ public static class BriefGenerator
         return b;
     }
 
+    /// <summary>The tutorial level's fixed, forgiving brief: one bedroom and a
+    /// living room, room for a second floor, plenty of money and supplies.</summary>
+    public static Brief Tutorial()
+    {
+        var b = new Brief
+        {
+            persona = "Your First Client",
+            title = "Tutorial: A Starter Home",
+            budget = FirstJobBudget,
+            maxLevels = 2,
+        };
+        b.requiredRooms.Add(new RoomRequirement { type = "bedroom", count = 1 });
+        b.requiredRooms.Add(new RoomRequirement { type = "living", count = 1 });
+        FillSupplies(b, 0);
+        return b;
+    }
+
     /// <summary>Supply stock for a job: generous on the first one, then scaled to
     /// the rooms and floors asked for. Also used to upgrade older saved briefs.</summary>
     public static void FillSupplies(Brief b, int difficulty)
