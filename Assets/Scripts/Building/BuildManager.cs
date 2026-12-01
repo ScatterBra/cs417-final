@@ -343,6 +343,28 @@ public class BuildManager : MonoBehaviour
         ShowToast("Saved");
     }
 
+    /// <summary>Restart option (TDD 1l): wipe the plot and start over from the
+    /// ground floor. The manual save slot is left alone so Load can undo it.</summary>
+    public void ResetPlot()
+    {
+        if (grid == null) return;
+        if (walk != null && walk.Walking) walk.ExitWalk();
+        CancelPlacement();
+        floorDragging = false;
+        HideRoofGhost();
+
+        Vector3 centre = grid.transform.position + new Vector3(
+            grid.width * grid.cellSize * 0.5f, 0f, grid.height * grid.cellSize * 0.5f);
+        grid.ClearAll();
+        if (SessionStarted) BuildingSerializer.SaveToFile(grid, autoSlot); // the restart sticks across sessions
+
+        currentLevel = 0;
+        overviewMode = false;
+        ApplyLevel(true);
+        FeedbackFX.I.Deleted(centre, Mathf.Max(grid.width, grid.height) * grid.cellSize * 0.5f);
+        ShowToast("Plot cleared. Start again by laying a floor.");
+    }
+
     public void LoadGame()
     {
         if (grid == null) return;

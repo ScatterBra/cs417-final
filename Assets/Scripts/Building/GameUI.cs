@@ -182,19 +182,22 @@ public class GameUI : MonoBehaviour
 
         //最后一个参数是save/load面板高度
         //第二个Vector()：第一个负数是x轴偏移量，第二个负数是y轴偏移量
-        var filePanel = MakeBar(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -70f), new Vector2(536f, 76f));
-        MakeIconButton(filePanel, "Save", new Vector2(-212f, 0f), new Vector2(48f, 48f), () => bm.SaveGame());
-        // Load / Submit have no icon art yet: boxless text buttons keep the row uniform
-        var loadBtn = MakeButton(filePanel, "Load", new Vector2(-106f, 0f), new Vector2(92f, 56f), () => bm.LoadGame());
+        var filePanel = MakeBar(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -70f), new Vector2(642f, 76f));
+        MakeIconButton(filePanel, "Save", new Vector2(-265f, 0f), new Vector2(48f, 48f), () => bm.SaveGame());
+        // Load / Reset / Submit have no icon art yet: boxless text buttons keep the row uniform
+        var loadBtn = MakeButton(filePanel, "Load", new Vector2(-159f, 0f), new Vector2(92f, 56f), () => bm.LoadGame());
         loadBtn.GetComponent<Image>().color = Color.clear; // invisible, still the raycast target
-        var briefBtn = MakeIconButton(filePanel, "Brief", new Vector2(0f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
-        var submitBtn = MakeButton(filePanel, "Submit", new Vector2(106f, 0f), new Vector2(92f, 56f), SubmitMission);
+        var resetBtn = MakeButton(filePanel, "Reset", new Vector2(-53f, 0f), new Vector2(92f, 56f), () => SetResetDialogVisible(true));
+        resetBtn.GetComponent<Image>().color = Color.clear;
+        var briefBtn = MakeIconButton(filePanel, "Brief", new Vector2(53f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
+        var submitBtn = MakeButton(filePanel, "Submit", new Vector2(159f, 0f), new Vector2(92f, 56f), SubmitMission);
         submitBtn.GetComponent<Image>().color = Color.clear;
         storyOnlyButtons.Add(briefBtn.gameObject);
         storyOnlyButtons.Add(submitBtn.gameObject);
-        MakeIconButton(filePanel, "Menu", new Vector2(212f, 0f), new Vector2(48f, 48f), ReturnToMenu);
+        MakeIconButton(filePanel, "Menu", new Vector2(265f, 0f), new Vector2(48f, 48f), ReturnToMenu);
 
         BuildMissionPanels(root);
+        BuildResetDialog(root); // above the HUD, below the main menu
         BuildMainMenu(root); // draws on top of every static panel
 
         // ---- dynamic layer: nested canvas for the high-frequency labels
@@ -282,6 +285,51 @@ public class GameUI : MonoBehaviour
         bool showPlace = bm.ShowPlacementControls;
         if (placePanelRt != null && placePanelRt.gameObject.activeSelf != showPlace)
             placePanelRt.gameObject.SetActive(showPlace);
+    }
+
+    // ---- restart option (TDD 1l) ------------------------------------------------
+
+    RectTransform resetDialog;
+
+    /// <summary>"Restart this plot?" confirmation: a dimmed full-screen blocker
+    /// (so no click reaches the build plane) with a centred panel.</summary>
+    void BuildResetDialog(Transform root)
+    {
+        var dimGo = new GameObject("ResetDialog", typeof(RectTransform), typeof(Image));
+        dimGo.transform.SetParent(root, false);
+        resetDialog = (RectTransform)dimGo.transform;
+        resetDialog.anchorMin = Vector2.zero;
+        resetDialog.anchorMax = Vector2.one;
+        resetDialog.offsetMin = resetDialog.offsetMax = Vector2.zero;
+        dimGo.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f); // also eats clicks
+
+        var panel = MakePanel(resetDialog, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(560f, 270f));
+        panel.GetComponent<Image>().color = new Color(PanelColor.r, PanelColor.g, PanelColor.b, 0.94f);
+
+        var title = MakeLabel(panel, "Restart this plot?", 32, new Vector2(0f, 88f), new Vector2(500f, 44f));
+        title.fontStyle = FontStyles.Bold;
+        var body = MakeLabel(panel,
+            "Every floor, wall, door, stair, roof and piece of furniture on this plot will be removed.\n"
+            + "Your last manual Save is kept, so Load can bring it back.",
+            21, new Vector2(0f, 14f), new Vector2(500f, 96f), fontSerif);
+        body.lineSpacing = 6f;
+
+        MakeButton(panel, "Cancel", new Vector2(-110f, -82f), new Vector2(180f, 56f), () => SetResetDialogVisible(false));
+        var clearBtn = MakeButton(panel, "Clear plot", new Vector2(110f, -82f), new Vector2(180f, 56f), () =>
+        {
+            SetResetDialogVisible(false);
+            bm.ResetPlot();
+        });
+        clearBtn.GetComponent<Image>().color = new Color(0.78f, 0.30f, 0.26f, 0.95f); // destructive: red, not the orange accent
+
+        dimGo.SetActive(false);
+    }
+
+    void SetResetDialogVisible(bool on)
+    {
+        if (resetDialog == null) return;
+        resetDialog.gameObject.SetActive(on);
+        if (on) resetDialog.SetAsLastSibling();
     }
 
     // ---- toast ---------------------------------------------------------------
