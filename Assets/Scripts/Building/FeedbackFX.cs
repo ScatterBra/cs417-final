@@ -14,7 +14,7 @@ using UnityEngine;
 /// </summary>
 public class FeedbackFX : MonoBehaviour
 {
-    public enum Piece { Floor, Wall, Door, Window, Stair, Roof, Furniture, Shoji, LowEdge }
+    public enum Piece { Floor, Wall, Door, Window, Stair, Roof, Furniture, Shoji, LowEdge, Pillar, Balcony }
 
     [Header("Optional clips (empty = synthesized)")]
     public AudioClip placeClip;
@@ -191,6 +191,8 @@ public class FeedbackFX : MonoBehaviour
         Piece.Furniture => 1.15f,
         Piece.Shoji => 1.2f,
         Piece.LowEdge => 1.3f,
+        Piece.Pillar => 0.85f,
+        Piece.Balcony => 1.05f,
         _ => 1f,
     };
 

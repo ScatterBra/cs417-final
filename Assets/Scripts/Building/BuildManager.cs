@@ -14,7 +14,7 @@ public class BuildManager : MonoBehaviour
 {
     // Append only (scene-serialized by index). HalfWall/Railing/Fence/Shoji are
     // variants shown under the Wall and Door toolbar groups.
-    public enum Tool { Wall, Floor, Erase, Door, Window, Stair, Roof, Furniture, HalfWall, Railing, Fence, Shoji }
+    public enum Tool { Wall, Floor, Erase, Door, Window, Stair, Roof, Furniture, HalfWall, Railing, Fence, Shoji, Pillar, Balcony }
 
     /// <summary>Low-edge kind for the edge tools, null for every other tool.</summary>
     public static EdgeKind? EdgeKindOf(Tool t) =>
@@ -63,6 +63,8 @@ public class BuildManager : MonoBehaviour
     string selectedDoorStyle;   // per-kind catalogs: door walls pick door styles
     string selectedWindowStyle;
     string selectedShojiStyle;
+    string selectedPillarStyle;
+    string selectedBalconyStyle;
     readonly System.Collections.Generic.Dictionary<EdgeKind, string> selectedEdgeStyle =
         new System.Collections.Generic.Dictionary<EdgeKind, string>();
     WalkController walk;
@@ -80,7 +82,7 @@ public class BuildManager : MonoBehaviour
 
     // Hold-to-erase locks onto the first category hit, so deleting furniture
     // can't cascade into the floor beneath it on the next held frame.
-    enum EraseKind { None, Wall, Stair, Furniture, Roof, Floor, Edge }
+    enum EraseKind { None, Wall, Stair, Furniture, Roof, Floor, Edge, Pillar, Balcony }
     EraseKind eraseLock;
     bool Allow(EraseKind k) => eraseLock == EraseKind.None || eraseLock == k;
 
@@ -319,6 +321,9 @@ public class BuildManager : MonoBehaviour
         else if (kind == WallOpening.Shoji) { selectedShojiStyle = styleName; tool = Tool.Shoji; }
         else { selectedWallStyle = styleName; tool = Tool.Wall; }
     }
+
+    public void SelectPillarStyle(string styleName) { selectedPillarStyle = styleName; tool = Tool.Pillar; }
+    public void SelectBalconyStyle(string styleName) { selectedBalconyStyle = styleName; tool = Tool.Balcony; }
 
     public void SelectEdgeStyle(EdgeKind kind, string styleName)
     {
@@ -867,6 +872,72 @@ public class BuildManager : MonoBehaviour
                 }
                 break;
             }
+            case Tool.Pillar:
+            {
+                // Grid points (cell corners), tap to build / repaint.
+                if (grid.TryGetVertexAt(p, out int vx, out int vz, out _))
+                {
+                    string ruleErr = grid.PillarRuleError(vx, vz, currentLevel);
+                    bool canPlace = ruleErr == null;
+                    bool canPaint = !string.IsNullOrEmpty(selectedPillarStyle) && grid.HasPillar(vx, vz, currentLevel);
+                    Vector3 pc = grid.PillarCenterWorld(vx, vz, currentLevel);
+                    ShowGhost(pc, grid.PillarGhostScale() * 1.05f, canPlace || canPaint);
+                    if (tapNow)
+                    {
+                        if (canPlace)
+                        {
+                            string money = BudgetError(grid.pillarPrice, "a pillar");
+                            if (money != null) Reject(money, pc);
+                            else FeedbackFX.I.Placed(grid.PlacePillar(vx, vz, currentLevel, selectedPillarStyle), FeedbackFX.Piece.Pillar);
+                        }
+                        else if (canPaint)
+                        {
+                            grid.SetPillarStyle(vx, vz, currentLevel, selectedPillarStyle);
+                            FeedbackFX.I.Restyled(pc, 0.6f);
+                        }
+                        else Reject(ruleErr, pc);
+                    }
+                }
+                else
+                {
+                    HideGhost();
+                    if (tapNow) Reject(GridSystem.OutsidePlot, p);
+                }
+                break;
+            }
+            case Tool.Balcony:
+            {
+                // One cell per tap on an upper storey; needs a pillar below a corner.
+                if (grid.TryGetCellAt(p, out int bx, out int bz))
+                {
+                    string ruleErr = grid.BalconyRuleError(bx, bz, currentLevel);
+                    bool canPlace = ruleErr == null;
+                    bool canPaint = !string.IsNullOrEmpty(selectedBalconyStyle) && grid.HasBalcony(bx, bz, currentLevel);
+                    Vector3 bc = grid.BalconyCenterWorld(bx, bz, currentLevel);
+                    ShowGhost(bc, grid.BalconyScale() * 1.02f, canPlace || canPaint);
+                    if (tapNow)
+                    {
+                        if (canPlace)
+                        {
+                            string money = BudgetError(grid.balconyPrice, "a balcony tile");
+                            if (money != null) Reject(money, bc);
+                            else FeedbackFX.I.Placed(grid.PlaceBalcony(bx, bz, currentLevel, selectedBalconyStyle), FeedbackFX.Piece.Balcony);
+                        }
+                        else if (canPaint)
+                        {
+                            grid.SetBalconyStyle(bx, bz, currentLevel, selectedBalconyStyle);
+                            FeedbackFX.I.Restyled(bc, grid.cellSize);
+                        }
+                        else Reject(ruleErr, bc);
+                    }
+                }
+                else
+                {
+                    HideGhost();
+                    if (tapNow) Reject(GridSystem.OutsidePlot, p);
+                }
+                break;
+            }
             case Tool.Stair:
             {
                 // Confirm flow: a tap parks the stair ghost; Confirm builds it.
@@ -988,6 +1059,18 @@ public class BuildManager : MonoBehaviour
                         eraseLock = EraseKind.Wall;
                     }
                 }
+                else if (Allow(EraseKind.Pillar) && grid.TryGetVertexAt(p, out int pvx, out int pvz, out float pvd)
+                         && pvd < grid.cellSize * 0.25f && grid.HasPillar(pvx, pvz, currentLevel))
+                {
+                    Vector3 pc = grid.PillarCenterWorld(pvx, pvz, currentLevel);
+                    ShowGhost(pc, grid.PillarGhostScale() * 1.1f, false);
+                    if (tapNow)
+                    {
+                        FeedbackFX.I.Deleted(pc, 0.8f);
+                        grid.RemovePillar(pvx, pvz, currentLevel);
+                        eraseLock = EraseKind.Pillar;
+                    }
+                }
                 else if (Allow(EraseKind.Stair) && grid.TryGetCellAt(p, out int sx, out int sz) && grid.TryGetStair(sx, sz, currentLevel, out var sp))
                 {
                     bool alongX = (sp.rot & 1) == 0;
@@ -1027,6 +1110,17 @@ public class BuildManager : MonoBehaviour
                         FeedbackFX.I.Deleted(grid.FloorCenterWorld(rx, rz, currentLevel) + Vector3.up * 0.5f, 2f * grid.cellSize);
                         grid.RemoveRoofAt(rx, rz, currentLevel);
                         eraseLock = EraseKind.Roof;
+                    }
+                }
+                else if (Allow(EraseKind.Balcony) && grid.TryGetCellAt(p, out int bx, out int bz) && grid.HasBalcony(bx, bz, currentLevel))
+                {
+                    Vector3 bc = grid.BalconyCenterWorld(bx, bz, currentLevel);
+                    ShowGhost(bc, grid.BalconyScale() * 1.05f, false);
+                    if (tapNow)
+                    {
+                        FeedbackFX.I.Deleted(bc, grid.cellSize);
+                        grid.RemoveBalcony(bx, bz, currentLevel);
+                        eraseLock = EraseKind.Balcony;
                     }
                 }
                 else if (Allow(EraseKind.Floor) && grid.TryGetCellAt(p, out int cx, out int cz) && grid.HasFloor(cx, cz, currentLevel))

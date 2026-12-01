@@ -79,7 +79,7 @@ public static class RuleChecker
         Add("Stair access", stairsOk, stairDetail, 10);
 
         // entrance door (5)
-        bool hasDoor = grid.EnumerateWalls().Any(w => w.opening == WallOpening.Door);
+        bool hasDoor = grid.EnumerateWalls().Any(w => GridSystem.IsDoorLike(w.opening)); // doors and shoji
         Add("Entrance", hasDoor, hasDoor ? "has a door" : "not a single door in the house", 5);
 
         // roof (5)

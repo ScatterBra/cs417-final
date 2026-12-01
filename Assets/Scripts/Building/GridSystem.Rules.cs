@@ -20,6 +20,13 @@ public partial class GridSystem
         return dir == 0 ? HasFloor(x, z - 1, level) : HasFloor(x - 1, z, level);
     }
 
+    /// <summary>True when a floor tile or balcony deck touches this edge on either side.</summary>
+    public bool EdgeHasDeck(int x, int z, int dir, int level)
+    {
+        if (HasDeck(x, z, level)) return true;
+        return dir == 0 ? HasDeck(x, z - 1, level) : HasDeck(x - 1, z, level);
+    }
+
     /// <summary>True when some staircase on the storey below reaches <paramref name="level"/>.</summary>
     public bool LevelHasStairAccess(int level)
     {
@@ -74,8 +81,37 @@ public partial class GridSystem
                 return "Fences stand in the yard: build them on the ground floor. Use a railing up here.";
             return null; // yards have no floor tiles, so fences don't need one
         }
-        if (!EdgeHasFloor(x, z, dir, level))
-            return "A " + EdgeLabel(kind) + " needs a floor: lay a floor tile next to this edge first.";
+        if (!EdgeHasDeck(x, z, dir, level))
+            return "A " + EdgeLabel(kind) + " needs a floor or balcony next to this edge. Lay one first.";
+        return null;
+    }
+
+    /// <summary>New pillar on a grid point (catches: outside plot, overlapping,
+    /// nothing to stand on).</summary>
+    public string PillarRuleError(int x, int z, int level)
+    {
+        if (level < 0 || level >= maxLevels || x < 0 || x > width || z < 0 || z > height) return OutsidePlot;
+        if (HasPillar(x, z, level)) return "There's already a pillar here. Pick a style to repaint it, or Erase it.";
+        if (level > 0 && !HasDeck(x, z, level) && !HasDeck(x - 1, z, level)
+            && !HasDeck(x, z - 1, level) && !HasDeck(x - 1, z - 1, level))
+            return "Pillars need something to stand on: lay a floor tile or balcony next to this point first.";
+        return null; // on the ground a pillar can stand in the yard
+    }
+
+    /// <summary>New balcony deck (catches: ground level, outside plot, overlapping,
+    /// blocked stairs, balcony with no pillar).</summary>
+    public string BalconyRuleError(int x, int z, int level)
+    {
+        if (level <= 0)
+            return "Balconies hang off upper floors. Go up a level (Level Up), or use floor tiles on the ground.";
+        if (level >= maxLevels || !CellInPlot(x, z)) return OutsidePlot;
+        if (HasBalcony(x, z, level)) return "There's already a balcony here. Pick a style to repaint it, or Erase it.";
+        if (HasFloor(x, z, level)) return "This cell is already indoors (it has a floor tile). Balconies go outside the walls.";
+        if (HasStair(x, z, level - 1))
+            return "That's the stairwell: a balcony here would block the stairs. Leave this opening clear.";
+        if (!CellHasPillarBelow(x, z, level))
+            return "Balconies need pillars: put a pillar on " + Storey(level - 1)
+                 + " at one of this cell's corners first.";
         return null;
     }
 
@@ -85,6 +121,7 @@ public partial class GridSystem
     {
         if (level < 0 || level >= maxLevels || !CellInPlot(x, z)) return OutsidePlot;
         if (HasFloor(x, z, level)) return "This tile is already floored. Pick a floor style to repaint it.";
+        if (HasBalcony(x, z, level)) return "There's a balcony on this cell. Erase it first to lay a floor here.";
         if (level > 0 && HasStair(x, z, level - 1))
             return "That's the stairwell: a floor here would block the stairs. Leave this opening clear.";
         if (!LevelHasStairAccess(level))

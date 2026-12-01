@@ -23,6 +23,8 @@ public class BuildingData
     public List<int> roofLevels = new List<int>();
     public List<FurnEntry> furniture = new List<FurnEntry>();
     public List<EdgeEntry> edges = new List<EdgeEntry>(); // absent in older saves -> empty
+    public List<PillarEntry> pillars = new List<PillarEntry>();
+    public List<BalconyEntry> balconies = new List<BalconyEntry>();
 }
 
 [Serializable] public class WallEntry { public int x, z, dir, level; public string opening; public string styleName; }
@@ -30,6 +32,8 @@ public class BuildingData
 [Serializable] public class StairEntry { public int x, z, rot, level; }
 [Serializable] public class FurnEntry { public string item; public int sx, sz, rot, level; }
 [Serializable] public class EdgeEntry { public int x, z, dir, level; public string kind; public string styleName; }
+[Serializable] public class PillarEntry { public int x, z, level; public string styleName; }
+[Serializable] public class BalconyEntry { public int x, z, level; public string styleName; }
 
 /// <summary>Capture/apply the plot state as JSON; save/load it on disk.</summary>
 public static class BuildingSerializer
@@ -56,6 +60,10 @@ public static class BuildingSerializer
             d.furniture.Add(new FurnEntry { item = f.itemName, sx = f.sx, sz = f.sz, rot = f.rot, level = f.level });
         foreach (var e in grid.EnumerateEdges())
             d.edges.Add(new EdgeEntry { x = e.x, z = e.z, dir = e.dir, level = e.level, kind = e.kind.ToString(), styleName = e.styleName });
+        foreach (var p in grid.EnumeratePillars())
+            d.pillars.Add(new PillarEntry { x = p.x, z = p.z, level = p.level, styleName = p.styleName });
+        foreach (var b in grid.EnumerateBalconies())
+            d.balconies.Add(new BalconyEntry { x = b.x, z = b.z, level = b.level, styleName = b.styleName });
         return d;
     }
 
@@ -70,7 +78,11 @@ public static class BuildingSerializer
         }
         foreach (var f in data.floors)
             grid.PlaceFloor(f.x, f.z, f.level, f.style);
-        if (data.edges != null)
+        if (data.pillars != null)
+            foreach (var p in data.pillars) grid.PlacePillar(p.x, p.z, p.level, p.styleName);
+        if (data.balconies != null)
+            foreach (var b in data.balconies) grid.PlaceBalcony(b.x, b.z, b.level, b.styleName);
+        if (data.edges != null) // after balconies: railings may stand on them
             foreach (var e in data.edges)
                 if (Enum.TryParse(e.kind, true, out EdgeKind kind))
                     grid.PlaceEdge(kind, e.x, e.z, e.dir, e.level, e.styleName);

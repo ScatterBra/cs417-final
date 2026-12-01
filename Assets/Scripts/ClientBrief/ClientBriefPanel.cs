@@ -54,6 +54,11 @@ public class ClientBriefPanel : MonoBehaviour
     [Header("Layout")]
     public RenderMode renderMode = RenderMode.ScreenSpaceOverlay;
     public Vector2 panelSize = new Vector2(420, 240);
+    [Tooltip("Corner the panel hangs from (1,1 = top-right). GameUI moves it under its Brief button.")]
+    public Vector2 panelAnchor = new Vector2(1, 1);
+    public Vector2 panelOffset = new Vector2(-24, -24);
+    [Tooltip("Hidden until opened (GameUI's Brief button toggles it).")]
+    public bool startHidden = true;
 
     static readonly Color PanelColor = new Color(0.13f, 0.18f, 0.23f, 0.92f);
     static readonly Color TitleColor = new Color(0.98f, 0.89f, 0.72f);
@@ -69,12 +74,22 @@ public class ClientBriefPanel : MonoBehaviour
     RectTransform panel;
     int clientIndex;
     bool built;
+    bool visible;
+
+    // A brief supplied from outside (the story-mode job from MissionManager);
+    // while set it replaces the built-in client list.
+    string externalName;
+    List<string> externalRequirements;
+    bool HasExternal => externalRequirements != null;
 
     public Canvas Canvas { get; private set; }
+    public bool Visible => visible;
     public int ClientCount => 1 + moreClients.Count;
     public int ClientIndex => clientIndex;
-    public string CurrentClientName => clientIndex == 0 ? clientName : moreClients[clientIndex - 1].name;
-    public List<string> CurrentRequirements => clientIndex == 0 ? requirements : moreClients[clientIndex - 1].requirements;
+    public string CurrentClientName => HasExternal ? externalName
+        : clientIndex == 0 ? clientName : moreClients[clientIndex - 1].name;
+    public List<string> CurrentRequirements => HasExternal ? externalRequirements
+        : clientIndex == 0 ? requirements : moreClients[clientIndex - 1].requirements;
     public int MetCount { get { int n = 0; foreach (var m in met) if (m) n++; return n; } }
     public int TotalCount => CurrentRequirements.Count;
 
@@ -97,11 +112,57 @@ public class ClientBriefPanel : MonoBehaviour
         canvasGo.AddComponent<GraphicRaycaster>();
 
         EnsureEventSystem();
+        visible = !startHidden;
         BuildPanel();
     }
 
+    public void SetVisible(bool v)
+    {
+        visible = v;
+        if (panel != null) panel.gameObject.SetActive(v);
+    }
+
+    public void ToggleVisible() => SetVisible(!visible);
+
+    /// <summary>Move the panel (e.g. under the button that opens it).</summary>
+    public void SetPlacement(Vector2 anchor, Vector2 offset)
+    {
+        panelAnchor = anchor;
+        panelOffset = offset;
+        if (panel != null)
+        {
+            panel.anchorMin = panel.anchorMax = panel.pivot = anchor;
+            panel.anchoredPosition = offset;
+        }
+    }
+
+    /// <summary>Show an outside brief (e.g. the current story job) in this panel.
+    /// Rebuilds only when the content changed, so ticks survive re-opening.</summary>
+    public void ShowExternalBrief(string title, List<string> reqs)
+    {
+        bool same = HasExternal && externalName == title && externalRequirements.Count == reqs.Count;
+        if (same) for (int i = 0; i < reqs.Count && same; i++) same = externalRequirements[i] == reqs[i];
+        if (same) return;
+        externalName = title;
+        externalRequirements = new List<string>(reqs);
+        if (built) BuildPanel();
+    }
+
+    /// <summary>Back to the built-in client list.</summary>
+    public void ClearExternalBrief()
+    {
+        if (!HasExternal) return;
+        externalName = null;
+        externalRequirements = null;
+        if (built) BuildPanel();
+    }
+
     /// <summary>Switches to the next client brief and resets its checklist.</summary>
-    public void NextClient() => ShowClient((clientIndex + 1) % ClientCount);
+    public void NextClient()
+    {
+        if (HasExternal) return; // a story job can't be skipped from here
+        ShowClient((clientIndex + 1) % ClientCount);
+    }
 
     public void ShowClient(int index)
     {
@@ -118,20 +179,24 @@ public class ClientBriefPanel : MonoBehaviour
             else DestroyImmediate(panel.gameObject);
         }
 
-        // Panel (top-right corner, clear of the main menu)
+        // Panel (top-right corner by default; GameUI re-places it under its Brief button)
         panel = NewUI("ClientBriefPanel", Canvas.transform);
-        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1, 1);
-        panel.anchoredPosition = new Vector2(-24, -24);
+        panel.anchorMin = panel.anchorMax = panel.pivot = panelAnchor;
+        panel.anchoredPosition = panelOffset;
         panel.sizeDelta = panelSize;
         panel.gameObject.AddComponent<Image>().color = PanelColor;
 
         float y = -18;
-        var tag = NewText("Tag", panel, $"UIKEA / CLIENT BRIEF  {clientIndex + 1}/{ClientCount}", 15, TextColor * 0.8f, ref y, 22);
+        string tagText = HasExternal ? "UIKEA / CLIENT BRIEF  CURRENT JOB"
+                                     : $"UIKEA / CLIENT BRIEF  {clientIndex + 1}/{ClientCount}";
+        var tag = NewText("Tag", panel, tagText, 15, TextColor * 0.8f, ref y, 22);
         tag.fontStyle = FontStyles.UpperCase;
         NewText("ClientName", panel, CurrentClientName, 28, TitleColor, ref y, 44).fontStyle = FontStyles.Bold;
 
-        // "Next Client" button in the header (top-right of the panel)
+        // "Next Client" button in the header (top-right of the panel); story jobs
+        // advance through the mission flow instead
         var nextBtn = NewUI("NextClientButton", panel);
+        nextBtn.gameObject.SetActive(!HasExternal);
         nextBtn.anchorMin = nextBtn.anchorMax = nextBtn.pivot = new Vector2(1, 1);
         nextBtn.anchoredPosition = new Vector2(-14, -14);
         nextBtn.sizeDelta = new Vector2(120, 28);
@@ -171,6 +236,7 @@ public class ClientBriefPanel : MonoBehaviour
         barFill.gameObject.AddComponent<Image>().color = MetColor;
 
         panel.sizeDelta = new Vector2(panelSize.x, Mathf.Max(panelSize.y, -y + 24));
+        panel.gameObject.SetActive(visible);
 
         Refresh();
     }
@@ -206,7 +272,7 @@ public class ClientBriefPanel : MonoBehaviour
     {
 #if ENABLE_INPUT_SYSTEM
         var kb = Keyboard.current;
-        if (kb == null) return;
+        if (kb == null || !visible) return; // 1-9 are build-tool shortcuts while the brief is closed
         for (int i = 0; i < Mathf.Min(9, met.Count); i++)
             if (kb[Key.Digit1 + i].wasPressedThisFrame) ToggleRequirement(i);
         if (kb.nKey.wasPressedThisFrame) NextClient();

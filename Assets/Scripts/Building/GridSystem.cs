@@ -132,6 +132,7 @@ public partial class GridSystem : MonoBehaviour
         roofRoot = GetOrCreateChild("Roofs");
         furnRoot = GetOrCreateChild("Furniture");
         InitEdges();
+        InitSupports();
         LoadCatalog();
         LoadFloorStyles();
         LoadWallKindStyles();
@@ -297,6 +298,7 @@ public partial class GridSystem : MonoBehaviour
             t.localScale = Vector3.one;
         }
         RevealEdges(level, visible, lift);
+        RevealSupports(level, visible, lift);
         foreach (var fp in furniture)
         {
             if (fp.level != level) continue;
@@ -320,6 +322,7 @@ public partial class GridSystem : MonoBehaviour
         foreach (var kv in roofs) kv.Value.gameObject.SetActive(LevelOfKey(kv.Key) <= level);
         foreach (var f in furniture) f.gameObject.SetActive(f.level <= level);
         SetEdgesVisibleUpToLevel(level);
+        SetSupportsVisibleUpToLevel(level);
     }
 
     // Runtime dictionaries are lost on domain reload; recover them from the saved
@@ -413,6 +416,7 @@ public partial class GridSystem : MonoBehaviour
         }
 
         ReindexEdgesFromChildren(); // after walls: an edge holds a wall or a low edge, never both
+        ReindexSupportsFromChildren();
 
         // Roofs are re-derived from walls, so this must run after the wall loop above.
         var roofChildren = new List<Transform>();
@@ -1057,6 +1061,7 @@ public partial class GridSystem : MonoBehaviour
             else if (w.opening == WallOpening.Shoji) total += shojiPrice;
         }
         total += EdgesCost();
+        total += SupportsCost();
         total += floors.Count * floorPrice;
         total += StairCount * stairPrice;
         total += roofs.Count * roofPricePerCell; // one entry per covered cell
@@ -1307,6 +1312,7 @@ public partial class GridSystem : MonoBehaviour
         roofs.Clear();
         furniture.Clear();
         ClearEdges();
+        ClearSupports();
     }
 
     // ---- Wall geometry ----
