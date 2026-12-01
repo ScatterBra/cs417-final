@@ -171,28 +171,28 @@ MonoBehaviour:
   m_Name: Android
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.OpenXRSettings
   features:
-  - {fileID: -997112359515897618}
-  - {fileID: 4715053787116828878}
-  - {fileID: -6791977395411217977}
+  - {fileID: 889927008512872660}
+  - {fileID: 3369165886331517229}
   - {fileID: -4375992518303294348}
-  - {fileID: -3559244290098708134}
-  - {fileID: 5432801989199171984}
-  - {fileID: 7440475829252714041}
-  - {fileID: 4604569860343759184}
-  - {fileID: 2931506257471999472}
-  - {fileID: -589305481362810952}
-  - {fileID: -9197057825408675732}
-  - {fileID: -2197755075286117153}
   - {fileID: -78062939800374234}
   - {fileID: -2459118007937001860}
+  - {fileID: 1768794703137099641}
+  - {fileID: 7440475829252714041}
+  - {fileID: -3559244290098708134}
   - {fileID: 5283230369838286234}
+  - {fileID: 4604569860343759184}
+  - {fileID: -2197755075286117153}
+  - {fileID: 4715053787116828878}
   - {fileID: -2977025655806190023}
   - {fileID: 958609020193870640}
+  - {fileID: 5432801989199171984}
   - {fileID: -9137390360662254574}
   - {fileID: -7277241773469632409}
   - {fileID: 8923701174838048126}
   - {fileID: 1910621648316158864}
+  - {fileID: 5683192186693179287}
   - {fileID: -4044941133189069045}
+  - {fileID: 5473512852340296451}
   customLoaderName: 
   m_renderMode: 1
   m_latencyOptimization: 0
@@ -1181,11 +1181,11 @@ MonoBehaviour:
   m_Name: HPReverbG2ControllerProfile Standalone
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.Features.Interactions.HPReverbG2ControllerProfile
   m_enabled: 0
-  nameUi: 
-  version: 
-  featureIdInternal: 
-  openxrExtensionStrings: 
-  company: 
+  nameUi: HP Reverb G2 Controller Profile
+  version: 0.0.1
+  featureIdInternal: com.unity.openxr.feature.input.hpreverb
+  openxrExtensionStrings: XR_EXT_hp_mixed_reality_controller
+  company: Unity
   priority: 0
   targetOpenXRApiVersion: 
   required: 0
@@ -1573,15 +1573,15 @@ MonoBehaviour:
   m_Name: Standalone
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.OpenXRSettings
   features:
-  - {fileID: 5944386175004206616}
   - {fileID: 5436818170180782519}
   - {fileID: -1499084493276376065}
-  - {fileID: 394310046615077547}
+  - {fileID: 2774703818656267730}
   - {fileID: 5962415384477126134}
   - {fileID: 4734926735757707748}
-  - {fileID: -366629802217361789}
+  - {fileID: 4805004015185942822}
   - {fileID: -6121803011071738859}
-  - {fileID: -5288559342798682979}
+  - {fileID: 1782754872860133386}
+  - {fileID: 5944386175004206616}
   - {fileID: 9049029109826350958}
   - {fileID: -6862936932068302506}
   - {fileID: 2259450194225753560}

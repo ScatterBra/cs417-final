@@ -81,6 +81,7 @@ public class BuildManager : MonoBehaviour
         cam = Camera.main;
         camController = FindFirstObjectByType<IsoCameraController>();
         walk = FindFirstObjectByType<WalkController>();
+        mission = FindFirstObjectByType<MissionManager>();
         if (grid == null) grid = FindFirstObjectByType<GridSystem>();
 
         var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -141,6 +142,31 @@ public class BuildManager : MonoBehaviour
         if (GameUI.Instance != null) GameUI.Instance.ShowToast(msg);
     }
 
+    MissionManager mission;
+
+    /// <summary>Error catch: the action is refused — "nope" sound + red puff + a
+    /// message that says why and how to fix it.</summary>
+    void Reject(string msg, Vector3 at)
+    {
+        FeedbackFX.I.Invalid(at);
+        if (!string.IsNullOrEmpty(msg)) ShowToast(msg);
+    }
+
+    /// <summary>Out-of-budget catch (story commissions only; free mode has no budget).
+    /// Null when <paramref name="addCost"/> still fits.</summary>
+    string BudgetError(int addCost, string what)
+    {
+        if (addCost <= 0 || grid == null || mission == null || !mission.StoryActive || mission.Current == null)
+            return null;
+        int left = mission.Current.budget - grid.ComputeTotalCost();
+        if (addCost <= left) return null;
+        return "Out of budget: " + what + " costs $" + addCost.ToString("N0") + " but only $"
+             + Mathf.Max(left, 0).ToString("N0") + " is left. Erase something or build smaller.";
+    }
+
+    int OpeningPrice(WallOpening o) =>
+        o == WallOpening.Door ? grid.doorPrice : o == WallOpening.Window ? grid.windowPrice : 0;
+
     // ---- Public API shared by keyboard shortcuts and UI buttons ----
 
     public void SetTool(Tool t) => tool = t;
@@ -172,6 +198,18 @@ public class BuildManager : MonoBehaviour
         }
         else stairRot = (stairRot + 1) & 3;
         RefreshPendingGhost();
+        FeedbackFX.I.Rotated(FeedbackPos());
+    }
+
+    /// <summary>Where to anchor a sound/puff that has no piece of its own:
+    /// the visible ghost, else the plot centre on the current level.</summary>
+    Vector3 FeedbackPos()
+    {
+        if (stairGhost != null && stairGhost.gameObject.activeSelf) return stairGhost.position;
+        if (ghost != null && ghost.gameObject.activeSelf) return ghost.position;
+        if (grid == null) return transform.position;
+        return grid.transform.position + new Vector3(
+            grid.width * grid.cellSize * 0.5f, grid.LevelBaseY(currentLevel), grid.height * grid.cellSize * 0.5f);
     }
 
     public void ConfirmPlacement()
@@ -193,13 +231,21 @@ public class BuildManager : MonoBehaviour
             ShowToast("Tap a location first.");
         else if (tool == Tool.Stair && hasPendingStair)
         {
-            if (grid.CanPlaceStair(pendingStairCell.x, pendingStairCell.y, stairRot, currentLevel))
+            string err = grid.StairRuleError(pendingStairCell.x, pendingStairCell.y, stairRot, currentLevel)
+                         ?? BudgetError(grid.stairPrice, "a staircase");
+            if (err != null) Reject(err, FeedbackPos());
+            else if (grid.CanPlaceStair(pendingStairCell.x, pendingStairCell.y, stairRot, currentLevel))
             {
-                grid.PlaceStair(pendingStairCell.x, pendingStairCell.y, stairRot, currentLevel);
+                var stair = grid.PlaceStair(pendingStairCell.x, pendingStairCell.y, stairRot, currentLevel);
                 hasPendingStair = false;
                 HideStairGhost();
+                FeedbackFX.I.Placed(stair, FeedbackFX.Piece.Stair);
             }
-            else ShowToast("Doesn't fit here");
+            else
+            {
+                FeedbackFX.I.Invalid(FeedbackPos());
+                ShowToast("Doesn't fit here");
+            }
         }
     }
 
@@ -231,7 +277,7 @@ public class BuildManager : MonoBehaviour
         }
         else if (tool == Tool.Stair && hasPendingStair)
         {
-            bool ok = grid.CanPlaceStair(pendingStairCell.x, pendingStairCell.y, stairRot, currentLevel);
+            bool ok = grid.StairRuleError(pendingStairCell.x, pendingStairCell.y, stairRot, currentLevel) == null;
             ShowStairGhost(grid.StairCenterWorld(pendingStairCell.x, pendingStairCell.y, stairRot, currentLevel),
                 GridSystem.StairYaw(stairRot), ok);
         }
@@ -295,6 +341,28 @@ public class BuildManager : MonoBehaviour
         if (grid == null) return;
         BuildingSerializer.SaveToFile(grid, saveSlot);
         ShowToast("Saved");
+    }
+
+    /// <summary>Restart option (TDD 1l): wipe the plot and start over from the
+    /// ground floor. The manual save slot is left alone so Load can undo it.</summary>
+    public void ResetPlot()
+    {
+        if (grid == null) return;
+        if (walk != null && walk.Walking) walk.ExitWalk();
+        CancelPlacement();
+        floorDragging = false;
+        HideRoofGhost();
+
+        Vector3 centre = grid.transform.position + new Vector3(
+            grid.width * grid.cellSize * 0.5f, 0f, grid.height * grid.cellSize * 0.5f);
+        grid.ClearAll();
+        if (SessionStarted) BuildingSerializer.SaveToFile(grid, autoSlot); // the restart sticks across sessions
+
+        currentLevel = 0;
+        overviewMode = false;
+        ApplyLevel(true);
+        FeedbackFX.I.Deleted(centre, Mathf.Max(grid.width, grid.height) * grid.cellSize * 0.5f);
+        ShowToast("Plot cleared. Start again by laying a floor.");
     }
 
     public void LoadGame()
@@ -588,17 +656,34 @@ public class BuildManager : MonoBehaviour
                 {
                     // Tap-only. Like the floor tool: with a style selected, tapping
                     // an existing wall repaints it instead of being blocked.
-                    bool canPlace = grid.CanPlaceWall(x, z, dir, currentLevel);
+                    string ruleErr = grid.WallRuleError(x, z, dir, currentLevel);
+                    bool canPlace = ruleErr == null && grid.CanPlaceWall(x, z, dir, currentLevel);
                     bool canPaint = !string.IsNullOrEmpty(selectedWallStyle) && grid.HasWall(x, z, dir, currentLevel);
                     bool ok = canPlace || canPaint;
-                    ShowGhost(grid.WallCenterWorld(x, z, dir, currentLevel), grid.WallScaleFor(dir) * 1.02f, ok);
+                    Vector3 wc = grid.WallCenterWorld(x, z, dir, currentLevel);
+                    ShowGhost(wc, grid.WallScaleFor(dir) * 1.02f, ok);
                     if (tapNow)
                     {
-                        if (canPlace) grid.PlaceWall(x, z, dir, currentLevel, WallOpening.None, selectedWallStyle);
-                        else if (canPaint) grid.SetWallStyle(x, z, dir, currentLevel, selectedWallStyle);
+                        if (canPlace)
+                        {
+                            string money = BudgetError(grid.wallPrice, "a wall");
+                            if (money != null) Reject(money, wc);
+                            else FeedbackFX.I.Placed(grid.PlaceWall(x, z, dir, currentLevel, WallOpening.None, selectedWallStyle),
+                                FeedbackFX.Piece.Wall);
+                        }
+                        else if (canPaint)
+                        {
+                            grid.SetWallStyle(x, z, dir, currentLevel, selectedWallStyle);
+                            FeedbackFX.I.Restyled(wc, grid.cellSize);
+                        }
+                        else Reject(ruleErr, wc);
                     }
                 }
-                else HideGhost();
+                else
+                {
+                    HideGhost();
+                    if (tapNow) Reject(GridSystem.OutsidePlot, p);
+                }
                 break;
             }
             case Tool.Floor:
@@ -613,6 +698,8 @@ public class BuildManager : MonoBehaviour
                     floorDragging = true;
                     dragStart = new Vector2Int(cx, cz);
                 }
+                else if (!floorDragging && pressedNow && !inPlot)
+                    Reject(GridSystem.OutsidePlot, p);
 
                 if (floorDragging)
                 {
@@ -626,21 +713,50 @@ public class BuildManager : MonoBehaviour
 
                     if (releasedNow)
                     {
-                        // Lay new tiles; with a style selected, also repaint existing ones
+                        // Sort the rectangle into tiles to lay, tiles to repaint, and
+                        // tiles a rule refuses (stairwell, no stair access...)
+                        var toLay = new System.Collections.Generic.List<Vector2Int>();
+                        bool repainted = false;
+                        string firstErr = null;
                         for (int x = x0; x <= x1; x++)
                             for (int z = z0; z <= z1; z++)
                             {
                                 if (!grid.HasFloor(x, z, currentLevel))
-                                    grid.PlaceFloor(x, z, currentLevel, selectedFloorStyle);
+                                {
+                                    string err = grid.FloorRuleError(x, z, currentLevel);
+                                    if (err == null) toLay.Add(new Vector2Int(x, z));
+                                    else if (firstErr == null) firstErr = err;
+                                }
                                 else if (!string.IsNullOrEmpty(selectedFloorStyle))
+                                {
                                     grid.SetFloorStyle(x, z, currentLevel, selectedFloorStyle);
+                                    repainted = true;
+                                }
                             }
+
+                        string money = BudgetError(toLay.Count * grid.floorPrice,
+                            toLay.Count == 1 ? "a floor tile" : toLay.Count + " floor tiles");
+                        if (money != null) { Reject(money, center); toLay.Clear(); }
+                        foreach (var c in toLay)
+                        {
+                            // tiles ripple down outward from where the drag started
+                            int ring = Mathf.Abs(c.x - dragStart.x) + Mathf.Abs(c.y - dragStart.y);
+                            FeedbackFX.I.Placed(grid.PlaceFloor(c.x, c.y, currentLevel, selectedFloorStyle),
+                                FeedbackFX.Piece.Floor, Mathf.Min(ring * 0.025f, 0.4f));
+                        }
+                        if (repainted) FeedbackFX.I.Restyled(center, Mathf.Max(dragRect.width, dragRect.height) * grid.cellSize);
+                        if (firstErr != null && money == null)
+                        {
+                            // nothing laid at all = a refused action; partly laid = just explain the gaps
+                            if (toLay.Count == 0 && !repainted) Reject(firstErr, center);
+                            else ShowToast(firstErr);
+                        }
                         floorDragging = false;
                     }
                 }
                 else if (inPlot)
                 {
-                    bool ok = grid.CanPlaceFloor(cx, cz, currentLevel)
+                    bool ok = grid.FloorRuleError(cx, cz, currentLevel) == null
                         || (!string.IsNullOrEmpty(selectedFloorStyle) && grid.HasFloor(cx, cz, currentLevel));
                     ShowGhost(grid.FloorCenterWorld(cx, cz, currentLevel), grid.FloorScale() * 1.02f, ok);
                 }
@@ -655,13 +771,38 @@ public class BuildManager : MonoBehaviour
                 if (grid.TryGetEdgeAt(p, out int x, out int z, out int dir, out _))
                 {
                     var opening = tool == Tool.Door ? WallOpening.Door : WallOpening.Window;
-                    bool valid = grid.HasWall(x, z, dir, currentLevel) || grid.CanPlaceWall(x, z, dir, currentLevel);
-                    ShowGhost(grid.WallCenterWorld(x, z, dir, currentLevel), grid.WallScaleFor(dir) * 1.03f, valid);
-                    if (valid && tapNow)
-                        grid.ToggleOpening(x, z, dir, opening, currentLevel,
-                            tool == Tool.Door ? selectedDoorStyle : selectedWindowStyle);
+                    string ruleErr = grid.OpeningRuleError(x, z, dir, currentLevel, opening);
+                    Vector3 wc = grid.WallCenterWorld(x, z, dir, currentLevel);
+                    ShowGhost(wc, grid.WallScaleFor(dir) * 1.03f, ruleErr == null);
+                    if (tapNow)
+                    {
+                        if (ruleErr != null) Reject(ruleErr, wc);
+                        else
+                        {
+                            string style = tool == Tool.Door ? selectedDoorStyle : selectedWindowStyle;
+                            grid.TryGetWall(x, z, dir, currentLevel, out var wall);
+                            // mirror ToggleOpening: same kind toggles back to solid (refund),
+                            // except a restyle of the same kind
+                            bool restyleOnly = wall.opening == opening && !string.IsNullOrEmpty(style) && wall.styleName != style;
+                            var after = restyleOnly ? opening : (wall.opening == opening ? WallOpening.None : opening);
+                            string money = BudgetError(OpeningPrice(after) - OpeningPrice(wall.opening),
+                                tool == Tool.Door ? "a door" : "a window");
+                            if (money != null) Reject(money, wc);
+                            else
+                            {
+                                grid.ToggleOpening(x, z, dir, opening, currentLevel, style);
+                                var kind = tool == Tool.Door ? FeedbackFX.Piece.Door : FeedbackFX.Piece.Window;
+                                if (restyleOnly) FeedbackFX.I.Restyled(wc, grid.cellSize);
+                                else FeedbackFX.I.Thunk(wc, kind, grid.cellSize);
+                            }
+                        }
+                    }
                 }
-                else HideGhost();
+                else
+                {
+                    HideGhost();
+                    if (tapNow) Reject(GridSystem.OutsidePlot, p);
+                }
                 break;
             }
             case Tool.Stair:
@@ -676,7 +817,7 @@ public class BuildManager : MonoBehaviour
                 if (hasPendingStair) RefreshPendingGhost();
                 else if (grid.TryGetCellAt(p, out int x, out int z))
                 {
-                    bool ok = grid.CanPlaceStair(x, z, stairRot, currentLevel);
+                    bool ok = grid.StairRuleError(x, z, stairRot, currentLevel) == null;
                     ShowStairGhost(grid.StairCenterWorld(x, z, stairRot, currentLevel), GridSystem.StairYaw(stairRot), ok);
                 }
                 else HideStairGhost();
@@ -688,7 +829,12 @@ public class BuildManager : MonoBehaviour
                 // walls; the ghost is a flat green plane over it.
                 HideGhost();
                 var cells = grid.ComputeRoofableCells(currentLevel);
-                if (cells.Count == 0) { HideRoofGhost(); break; }
+                if (cells.Count == 0)
+                {
+                    HideRoofGhost();
+                    if (tapNow) Reject(grid.RoofRuleError(currentLevel), p);
+                    break;
+                }
 
                 int hash = 17;
                 foreach (var fc in cells) hash = hash * 31 + fc.x * 53 + fc.y;
@@ -707,7 +853,16 @@ public class BuildManager : MonoBehaviour
                 roofGhost.position = grid.transform.position + new Vector3(0f, grid.LevelBaseY(currentLevel) + 0.05f, 0f);
 
                 if (tapNow)
-                    grid.PlaceAutoRoof(currentLevel);
+                {
+                    string money = BudgetError(grid.RoofCostDelta(currentLevel), "this roof");
+                    if (money != null) Reject(money, p);
+                    else
+                    {
+                        var roof = grid.PlaceAutoRoof(currentLevel);
+                        if (roof != null) FeedbackFX.I.Placed(roof, FeedbackFX.Piece.Roof);
+                        else Reject(grid.RoofRuleError(currentLevel), p);
+                    }
+                }
                 break;
             }
             case Tool.Furniture:
@@ -752,7 +907,12 @@ public class BuildManager : MonoBehaviour
                 if (Allow(EraseKind.Wall) && onEdge && edist < grid.cellSize * 0.3f && grid.HasWall(ex, ez, edir, currentLevel))
                 {
                     ShowGhost(grid.WallCenterWorld(ex, ez, edir, currentLevel), grid.WallScaleFor(edir) * 1.05f, false);
-                    if (tapNow) { grid.RemoveWall(ex, ez, edir, currentLevel); eraseLock = EraseKind.Wall; }
+                    if (tapNow)
+                    {
+                        FeedbackFX.I.Deleted(grid.WallCenterWorld(ex, ez, edir, currentLevel), grid.cellSize);
+                        grid.RemoveWall(ex, ez, edir, currentLevel);
+                        eraseLock = EraseKind.Wall;
+                    }
                 }
                 else if (Allow(EraseKind.Stair) && grid.TryGetCellAt(p, out int sx, out int sz) && grid.TryGetStair(sx, sz, currentLevel, out var sp))
                 {
@@ -762,7 +922,12 @@ public class BuildManager : MonoBehaviour
                         ? new Vector3(2f * grid.cellSize, 1.3f, grid.cellSize)
                         : new Vector3(grid.cellSize, 1.3f, 2f * grid.cellSize);
                     ShowGhost(c + Vector3.up * 0.65f, sc * 1.03f, false);
-                    if (tapNow) { grid.RemoveStairAt(sx, sz, currentLevel); eraseLock = EraseKind.Stair; }
+                    if (tapNow)
+                    {
+                        FeedbackFX.I.Deleted(c + Vector3.up * 0.3f, 2f * grid.cellSize);
+                        grid.RemoveStairAt(sx, sz, currentLevel);
+                        eraseLock = EraseKind.Stair;
+                    }
                 }
                 else if (Allow(EraseKind.Furniture) && grid.TryGetFurnitureAt(p, currentLevel, out var fu))
                 {
@@ -783,12 +948,22 @@ public class BuildManager : MonoBehaviour
                 {
                     ShowGhost(grid.FloorCenterWorld(rx, rz, currentLevel) + Vector3.up * 0.5f,
                         new Vector3(grid.cellSize, 1.2f, grid.cellSize) * 1.03f, false);
-                    if (tapNow) { grid.RemoveRoofAt(rx, rz, currentLevel); eraseLock = EraseKind.Roof; }
+                    if (tapNow)
+                    {
+                        FeedbackFX.I.Deleted(grid.FloorCenterWorld(rx, rz, currentLevel) + Vector3.up * 0.5f, 2f * grid.cellSize);
+                        grid.RemoveRoofAt(rx, rz, currentLevel);
+                        eraseLock = EraseKind.Roof;
+                    }
                 }
                 else if (Allow(EraseKind.Floor) && grid.TryGetCellAt(p, out int cx, out int cz) && grid.HasFloor(cx, cz, currentLevel))
                 {
                     ShowGhost(grid.FloorCenterWorld(cx, cz, currentLevel), grid.FloorScale() * 1.05f, false);
-                    if (tapNow) { grid.RemoveFloor(cx, cz, currentLevel); eraseLock = EraseKind.Floor; }
+                    if (tapNow)
+                    {
+                        FeedbackFX.I.Deleted(grid.FloorCenterWorld(cx, cz, currentLevel), grid.cellSize);
+                        grid.RemoveFloor(cx, cz, currentLevel);
+                        eraseLock = EraseKind.Floor;
+                    }
                 }
                 else HideGhost();
                 break;
