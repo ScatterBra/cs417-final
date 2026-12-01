@@ -198,7 +198,7 @@ public partial class GameUI : MonoBehaviour
         // Brief holds the job's live checklist, score and the Submit button (story);
         // in free mode it opens the Client Brief panel's own client list
         MakeIconButton(filePanel, "Brief", new Vector2(159f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
-        MakeIconButton(filePanel, "Menu", new Vector2(265f, 0f), new Vector2(48f, 48f), ReturnToMenu);
+        MakeIconButton(filePanel, "Menu", new Vector2(265f, 0f), new Vector2(48f, 48f), OpenPause);
 
         BuildMissionPanels(root);
         BuildInspectPanel(root); // View-mode piece stats
@@ -272,7 +272,7 @@ public partial class GameUI : MonoBehaviour
         {
             // the dynamic canvas draws above the main menu, so blank it there
             bool menuOpen = menuPanel != null && menuPanel.gameObject.activeSelf;
-            if (!menuOpen && mission != null && mission.StoryActive && mission.Current != null && bm.grid != null)
+            if (!menuOpen && mission != null && mission.HasBrief && mission.Current != null && bm.grid != null)
             {
                 int cost = bm.grid.ComputeTotalCost();
                 budgetText.text = "$ " + cost.ToString("N0") + " / " + mission.Current.budget.ToString("N0");
@@ -286,7 +286,7 @@ public partial class GameUI : MonoBehaviour
         UpdateHistory();
 
         // free mode hides mission buttons
-        bool story = mission != null && mission.StoryActive;
+        bool story = mission != null && mission.HasBrief;
         foreach (var go in storyOnlyButtons)
             if (go.activeSelf != story) go.SetActive(story);
 
@@ -486,7 +486,8 @@ public partial class GameUI : MonoBehaviour
         menuMainItems.Add(title.gameObject);
         menuMainItems.Add(storyBtn.gameObject);
         menuMainItems.Add(freeBtn.gameObject);
-        BuildLevelSelect(menuPanel); // story levels, side by side
+        BuildStudioMenu();
+        BuildLevelSelect(menuPanel);
 
         StartCoroutine(CaptureMenuBackdrop());
     }
@@ -505,6 +506,7 @@ public partial class GameUI : MonoBehaviour
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = anchoredPos;
         rt.sizeDelta = size;
+        go.GetComponent<Button>().onClick.AddListener(() => studioAudio?.Tap());
         go.GetComponent<Button>().onClick.AddListener(onClick);
 
         var oGo = new GameObject("Outline", typeof(Image));
@@ -677,7 +679,7 @@ public partial class GameUI : MonoBehaviour
         if (clientBrief == null) return;
         if (show)
         {
-            bool story = mission != null && mission.StoryActive && mission.Current != null;
+            bool story = mission != null && mission.HasBrief && mission.Current != null;
             if (story) RefreshJobBrief(); else clientBrief.ClearExternalBrief();
             if (historyPanel != null) historyPanel.gameObject.SetActive(false); // same corner as the history
         }
@@ -696,7 +698,7 @@ public partial class GameUI : MonoBehaviour
         var lines = new List<string>();
         foreach (var r in results) lines.Add(r.item);
         var notes = new List<string>(mission.Current.special);
-        notes.Add($"Pass with money left. Each ${MissionManager.BudgetPerXP} saved earns 1 XP (rounded up). Replays pay only the improvement.");
+        if (mission.StoryActive) notes.Add($"Pass with money left. Each ${MissionManager.BudgetPerXP} saved earns 1 XP (rounded up). Replays pay only the improvement.");
         clientBrief.ShowExternalBrief(mission.Current.title, lines, notes);
         for (int i = 0; i < results.Count; i++)
         {
@@ -711,7 +713,7 @@ public partial class GameUI : MonoBehaviour
     void UpdateJobBrief()
     {
         if (clientBrief == null || !clientBrief.Visible || Time.unscaledTime < briefCheckAt) return;
-        if (mission != null && mission.StoryActive && mission.Current != null) RefreshJobBrief();
+        if (mission != null && mission.HasBrief && mission.Current != null) RefreshJobBrief();
     }
 
     /// <summary>The brief's Submit button: score the house, then show the client's
@@ -745,15 +747,16 @@ public partial class GameUI : MonoBehaviour
         bool passed = mission.LastPassed;
         RefreshJobBrief(); // ticks + score from the same check
         clientBrief.SetVerdict(mission.VerdictText(), passed, mission.HasNextLevel);
+        if (mission.IsWorkshop)
+        {
+            ShowToast(mission.VerdictText());
+            return;
+        }
         if (passed)
         {
             if (furnitureCatalog != null) furnitureCatalog.RefreshIfOpen();
-            var unlocked = new List<string>();
-            foreach (var item in bm.grid.GetCatalog())
-                if (item.unlockXP > previousXP && item.unlockXP <= mission.CareerXP)
-                    unlocked.Add(item.DisplayName);
-            ShowToast(unlocked.Count > 0 ? "Furniture unlocked: " + string.Join(", ", unlocked)
-                : $"Passed! +{mission.EarnedXP} XP");
+            studioAudio.SetStage(mission.CareerXP);
+            ShowCareerResult(previousXP);
         }
         else ShowToast(mission.VerdictText());
     }
@@ -1054,6 +1057,7 @@ public partial class GameUI : MonoBehaviour
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = anchoredPos;
         rt.sizeDelta = size;
+        go.GetComponent<Button>().onClick.AddListener(() => studioAudio?.Tap());
         go.GetComponent<Button>().onClick.AddListener(onClick);
         var txt = MakeLabel(go.transform, label, 24, Vector2.zero, size, face);
         txt.raycastTarget = false;

@@ -13,6 +13,7 @@ public class Brief
     [System.NonSerialized] public FurnitureStats furnitureGoals;
     public int budget;
     public int maxLevels;
+    public bool requireLayout; // custom briefs can make room and storey choices mandatory
     public List<RoomRequirement> requiredRooms = new List<RoomRequirement>();
     public List<LightingRequirement> lighting = new List<LightingRequirement>();
     public List<string> special = new List<string>();

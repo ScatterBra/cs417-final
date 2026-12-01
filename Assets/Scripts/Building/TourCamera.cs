@@ -90,6 +90,7 @@ public class TourCamera : MonoBehaviour
 
     void Update()
     {
+        if (GameUI.StudioOpen) return;
         var kb = Keyboard.current;
         var mouse = Mouse.current;
         if (!playing)

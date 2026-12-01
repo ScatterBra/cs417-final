@@ -68,6 +68,8 @@ public static class RuleChecker
         Add(brief.maxLevels == 1 ? "A single storey" : $"At most {brief.maxLevels} floors",
             used >= 1 && used <= brief.maxLevels, used == 0 ? "nothing built yet" : $"using {used}", 10);
 
+        results[results.Count - 1].required = brief.requireLayout;
+
         // rooms (30, split across requirements)
         int reqCount = Mathf.Max(1, brief.requiredRooms.Count);
         for (int i = 0; i < brief.requiredRooms.Count; i++)
@@ -76,6 +78,7 @@ public static class RuleChecker
             int pts = 30 / reqCount + (i == 0 ? 30 % reqCount : 0);
             int have = allRooms.Count(r => r.inferredType == req.type);
             Add($"{req.count} {BriefGenerator.TypeName(req.type)}{(req.count > 1 ? "s" : "")}", have >= req.count, $"found {have}", pts);
+            results[results.Count - 1].required = brief.requireLayout;
         }
 
         // lighting (20, split)

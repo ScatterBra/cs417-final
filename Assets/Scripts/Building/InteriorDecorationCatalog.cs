@@ -141,7 +141,7 @@ public class InteriorDecorationCatalog : MonoBehaviour
         int pages = Mathf.Max(1, Mathf.CeilToInt(filteredFurniture.Count / (float)CatalogPageSize));
         catalogPage = Mathf.Clamp(catalogPage, 0, pages - 1);
         catalogSortLabel.text = catalogSortByPrice ? "Sort: Price" : "Sort: Name";
-        string xp = bm.FreeMode ? "" : $"   |   {bm.FurnitureXP} XP";
+        string xp = bm.WorkshopMode ? "   |   Workshop: all items" : bm.FreeMode ? "" : $"   |   {bm.FurnitureXP} XP";
         catalogPageLabel.text = $"{filteredFurniture.Count} items   |   {catalogPage + 1} / {pages}{xp}";
         catalogPrevious.interactable = catalogPage > 0;
         catalogNext.interactable = catalogPage + 1 < pages;

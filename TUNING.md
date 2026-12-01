@@ -137,3 +137,9 @@ Hierarchy 选 `BuildSystem` → GridSystem → **Wall Prefabs** 三个槽位，
 F 第一人称 · Q/E 转视角 · WASD 平移/行走 · 滚轮或 -/= 缩放
 F5 存档 · F9 读档 · 退出 Play 自动存档
 存档位置：~/Library/Application Support/DefaultCompany/Buliding_Game/
+
+## 七、职业成长与自定义关卡
+
+- 故事委托共八份，含教学关，定义在 `Assets/Resources/StoryCommissions.json`。每项的 `goals` 是玩家摆放的所有家具需要合计达到的属性值。`difficulty` 生成房间、采光和材料要求。指定 `client` 和 `budget` 可以使用固定客户和独立预算。新增委托追加在数组末尾，已有条目的位置用作存档编号。
+- 在 `Assets/Resources/Furniture` 创建或复制一个 `FurnitureItem`，填写价格、四项属性、尺寸和 `unlockXP`。填 0 代表初始开放。目录、解锁预告、结算卡和评分会读取这份商品数据。模型到位后，把 Prefab 拖到原商品的 `prefab` 槽；保留资源文件名，旧地块就能继续找到它。尺寸以米为单位，模型原点在底部中心，正面朝 +Z。
+- 主菜单的 **Custom Workshop** 提供三个独立地块。点击房间名称可以切换房型。每块地分别保存预算、房间数、楼层上限、四项属性目标和建筑。沙盒开放全部家具，结算只检查该地块的目标。故事模式单独记录 XP、奖杯和通关成绩。

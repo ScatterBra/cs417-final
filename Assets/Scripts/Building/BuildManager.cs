@@ -196,12 +196,13 @@ public class BuildManager : MonoBehaviour
 
     /// <summary>Enter story or free mode from the main menu; each mode keeps its
     /// own building saves. Story levels (storyLevel >= 0) each get their own slots.</summary>
-    public void BeginSession(bool freeMode, int storyLevel = -1)
+    public void BeginSession(bool freeMode, int storyLevel = -1, int workshopSlot = -1)
     {
         FreeMode = freeMode;
         string story = storyLevel >= 0 ? "story_L" + storyLevel : "story";
-        saveSlot = freeMode ? "building_free" : "building_" + story;
-        autoSlot = freeMode ? "autosave_free" : "autosave_" + story;
+        string slot = workshopSlot >= 0 ? "workshop_" + workshopSlot : freeMode ? "free" : story;
+        saveSlot = "building_" + slot;
+        autoSlot = "autosave_" + slot;
         LastSessionRestored = grid != null && BuildingSerializer.LoadFromFile(grid, autoSlot);
         // level 1 inherits the single story autosave from before levels existed
         if (!LastSessionRestored && storyLevel == 1 && grid != null)
@@ -248,7 +249,7 @@ public class BuildManager : MonoBehaviour
     /// mode has neither). Null when both the money and the materials still fit.</summary>
     string BudgetError(int addCost, string what, GridSystem.MaterialBill bill = default)
     {
-        if (grid == null || mission == null || !mission.StoryActive || mission.Current == null)
+        if (grid == null || mission == null || !mission.HasBrief || mission.Current == null)
             return null;
         if (addCost > 0)
         {
@@ -429,6 +430,7 @@ public class BuildManager : MonoBehaviour
         }
     }
 
+    public bool WorkshopMode => mission != null && mission.IsWorkshop;
     public int FurnitureXP => mission != null && mission.StoryActive ? mission.CareerXP : 0;
     public bool FurnitureUnlocked(FurnitureItem item) => mission == null || mission.CanBuy(item);
 
@@ -586,7 +588,7 @@ public class BuildManager : MonoBehaviour
 
     void Update()
     {
-        if (!SessionStarted) return; // main menu is up
+        if (!SessionStarted || GameUI.StudioOpen) return;
         if (TourCamera.Active) // the tour owns the camera: no building meanwhile
         {
             floorDragging = false;

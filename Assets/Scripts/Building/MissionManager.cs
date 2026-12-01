@@ -13,23 +13,22 @@ using UnityEngine;
 public class MissionManager : MonoBehaviour
 {
     /// <summary>One story level on the level-select screen.</summary>
+    [Serializable]
     public struct LevelDef
     {
         public string name;
         public string blurb;
-        public int difficulty;
+        public int difficulty, budget;
+        public string client;
         public bool tutorial;
         public FurnitureStats goals;
     }
 
-    public static readonly LevelDef[] Levels =
-    {
-        new LevelDef { name = "Tutorial", blurb = "Learn the tools one by one", difficulty = 0, tutorial = true, goals = new FurnitureStats(2, 2, 0, 0) },
-        new LevelDef { name = "First Client", blurb = "A small single-storey home", difficulty = 0, goals = new FurnitureStats(4, 5, 0, 0) },
-        new LevelDef { name = "Growing Family", blurb = "More rooms, maybe a second floor", difficulty = 1, goals = new FurnitureStats(8, 10, 0, 0) },
-        new LevelDef { name = "Sunlit Living", blurb = "Rooms that face the light", difficulty = 2, goals = new FurnitureStats(0, 8, 10, 0) },
-        new LevelDef { name = "Dream House", blurb = "Three floors, tight budget", difficulty = 3, goals = new FurnitureStats(0, 0, 14, 12) },
-    };
+    [Serializable] class Catalog { public LevelDef[] levels; }
+    static LevelDef[] storyLevels;
+    // Array positions are persistent plot/save IDs. Append commissions to preserve old saves.
+    public static LevelDef[] Levels => storyLevels ??= JsonUtility.FromJson<Catalog>(
+        Resources.Load<TextAsset>("StoryCommissions").text).levels;
 
     public Brief Current { get; private set; }
     public int difficulty;
@@ -70,6 +69,8 @@ public class MissionManager : MonoBehaviour
         public int bestScore, bestMax;
     }
 
+    public bool IsWorkshop { get; private set; }
+    public bool HasBrief => StoryActive || IsWorkshop;
     public bool StoryActive { get; private set; }
     public int LevelIndex { get; private set; } = -1;
     public bool IsTutorial => StoryActive && LevelIndex >= 0 && Levels[LevelIndex].tutorial;
@@ -92,6 +93,13 @@ public class MissionManager : MonoBehaviour
         if (p == null) return null;
         try { return JsonUtility.FromJson<MissionSave>(File.ReadAllText(p)); }
         catch (Exception) { return null; }
+    }
+
+    public static int SavedCareerXP()
+    {
+        int total = 0;
+        for (int i = 0; i < Levels.Length; i++) total += ReadSave(i)?.bestLevelXP ?? 0;
+        return total;
     }
 
     public static LevelStatus PeekLevel(int level)
@@ -119,6 +127,7 @@ public class MissionManager : MonoBehaviour
     public void BeginSession(bool story)
     {
         if (story) { BeginLevel(1); return; }
+        IsWorkshop = false;
         StoryActive = false;
         LevelIndex = -1;
         Current = null;
@@ -128,6 +137,7 @@ public class MissionManager : MonoBehaviour
     /// <summary>Enter a story level: restore its saved contract or create one.</summary>
     public void BeginLevel(int level)
     {
+        IsWorkshop = false;
         StoryActive = true;
         LevelIndex = Mathf.Clamp(level, 0, Levels.Length - 1);
         difficulty = Levels[LevelIndex].difficulty;
@@ -171,9 +181,27 @@ public class MissionManager : MonoBehaviour
         Current = Levels[Mathf.Max(LevelIndex, 0)].tutorial
             ? BriefGenerator.Tutorial()
             : BriefGenerator.Generate(difficulty);
-        Current.furnitureGoals = Levels[Mathf.Max(0, LevelIndex)].goals;
+        var level = Levels[Mathf.Max(0, LevelIndex)];
+        Current.furnitureGoals = level.goals;
+        if (!string.IsNullOrEmpty(level.client))
+        {
+            Current.persona = level.client;
+            Current.title = level.name + " / " + level.client;
+            Current.special = new List<string> { level.blurb };
+        }
+        if (level.budget > 0) Current.budget = level.budget;
         lastResults = null;
         Persist();
+        NotifyBackdrop();
+    }
+
+    public void BeginWorkshop(WorkshopChallenge challenge)
+    {
+        BeginSession(false);
+        IsWorkshop = true;
+        Current = challenge.CreateBrief();
+        LastPassed = false;
+        EarnedXP = 0;
         NotifyBackdrop();
     }
 
@@ -186,13 +214,14 @@ public class MissionManager : MonoBehaviour
 
     public void Submit()
     {
+        NewTrophies = 0;
         if (grid == null || Current == null) return;
         lastResults = RuleChecker.Check(grid, Current, out lastScore, out lastMaxScore);
         LastPassed = lastMaxScore > 0 && lastScore >= lastMaxScore * 0.6f
             && !lastResults.Exists(r => r.required && !r.pass);
         passedCurrent |= LastPassed;
         EarnedXP = 0;
-        if (LastPassed)
+        if (LastPassed && StoryActive)
         {
             int remaining = Current.budget - grid.ComputeTotalCost();
             int reward = Mathf.CeilToInt(remaining / (float)BudgetPerXP);
@@ -206,6 +235,7 @@ public class MissionManager : MonoBehaviour
             bestMax = lastMaxScore;
         }
         Persist();
+        if (StoryActive && LastPassed) RecordTrophies();
     }
 
     public string VerdictText()
@@ -216,8 +246,34 @@ public class MissionManager : MonoBehaviour
             var missing = lastResults.Find(r => r.required && !r.pass);
             return missing != null ? missing.item + " (" + missing.detail + ")" : "Reach 60% on the house inspection.";
         }
+        if (IsWorkshop) return "Custom challenge completed.";
         float pct = lastMaxScore > 0 ? (float)lastScore / lastMaxScore : 0f;
         return $"+{EarnedXP} XP / {CareerXP} total. " + BriefGenerator.Verdict(pct);
+    }
+
+    [Flags] public enum Trophy { FirstHome = 1, Excellence = 2, Daylight = 4, Budget = 8, AllClients = 16 }
+    public static Trophy Trophies => (Trophy)PlayerPrefs.GetInt("career.trophies", 0);
+    public Trophy NewTrophies { get; private set; }
+
+    void RecordTrophies()
+    {
+        Trophy previous = Trophies;
+        Trophy earned = Trophy.FirstHome;
+        if (lastScore >= lastMaxScore * 0.9f) earned |= Trophy.Excellence;
+        int remaining = Current.budget - grid.ComputeTotalCost();
+        if (remaining > 0 && remaining <= Current.budget / 100) earned |= Trophy.Budget;
+        var rooms = new List<RoomInfo>();
+        for (int floor = 0; floor < grid.maxLevels; floor++)
+            rooms.AddRange(RoomAnalyzer.AnalyzeLevel(grid, floor));
+        if (rooms.Count > 0 && rooms.TrueForAll(r => r.WindowsFacing("north") + r.WindowsFacing("south")
+            + r.WindowsFacing("east") + r.WindowsFacing("west") > 0)) earned |= Trophy.Daylight;
+        bool all = true;
+        for (int i = 1; i < Levels.Length; i++) all &= PeekLevel(i).passed;
+        if (all) earned |= Trophy.AllClients;
+        NewTrophies = earned & ~previous;
+        if (NewTrophies == 0) return;
+        PlayerPrefs.SetInt("career.trophies", (int)(previous | earned));
+        PlayerPrefs.Save();
     }
 
     void Persist()
