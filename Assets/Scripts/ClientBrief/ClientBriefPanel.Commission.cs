@@ -271,7 +271,27 @@ public partial class ClientBriefPanel
         stripe.sizeDelta = new Vector2(0, 5);
         stripe.gameObject.AddComponent<Image>().color = Accent;
         ModalOpen = true;
+        if (isActiveAndEnabled) StartCoroutine(PopIn(card));
         return card;
+    }
+
+    /// <summary>Short fade + scale-in (brief panel and dialogs).</summary>
+    static System.Collections.IEnumerator PopIn(RectTransform p)
+    {
+        if (p == null) yield break;
+        var g = p.GetComponent<CanvasGroup>();
+        if (g == null) g = p.gameObject.AddComponent<CanvasGroup>(); // not ??: Unity's fake null
+        const float dur = 0.16f;
+        for (float t = 0f; t < dur && p != null; t += Time.unscaledDeltaTime)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / dur);
+            g.alpha = k;
+            p.localScale = Vector3.one * (0.96f + 0.04f * k);
+            yield return null;
+        }
+        if (p == null) yield break;
+        g.alpha = 1f;
+        p.localScale = Vector3.one;
     }
 
     public void CloseModal()
@@ -388,7 +408,7 @@ public partial class ClientBriefPanel
                     failed[i].MustHave ? new Color(0.93f, 0.66f, 0.60f) : SoftText, ref y, 680);
             if (failed.Count > 3) NewText("More", card, $"...and {failed.Count - 3} more in the brief.", 14, SoftText, ref y, 20);
         }
-        if (!string.IsNullOrEmpty(xpLine)) { y -= 4; NewText("XP", card, xpLine, 17, MetColor, ref y, 26).fontStyle = FontStyles.Bold; }
+        if (!string.IsNullOrEmpty(xpLine)) { y -= 4; NewText("XP", card, xpLine, 17, MetColor, ref y, xpLine.Contains("\n") ? 46 : 26).fontStyle = FontStyles.Bold; }
 
         float total = buttons.Count * 170 - 10;
         for (int i = 0; i < buttons.Count; i++)

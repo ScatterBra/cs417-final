@@ -140,11 +140,13 @@ public partial class GameUI
         }
 
         // every requirement on the brief met
-        var results = RuleChecker.Check(g, brief, out _, out _);
-        bool met = results.Count > 0 && results.All(r => r.pass);
+        // the shared evaluator decides, so this never disagrees with the brief or the report
+        var live = EvaluationService.Instance != null ? EvaluationService.Instance.Live : null;
+        bool met = live != null && live.requirements.Count > 0 && live.requirements.All(r => r.pass);
         if (met && !wasBriefMet && !silent)
             Alert(briefIconBtn != null ? (RectTransform)briefIconBtn.transform : null,
-                  "Every item on the brief is met. Open Brief to submit.", 1.3f);
+                  clientBrief != null && clientBrief.Visible ? "Every item on the brief is met. Submit when you are ready."
+                                                             : "Every item on the brief is met. Open Brief to submit.", 1.3f);
         wasBriefMet = met;
     }
 

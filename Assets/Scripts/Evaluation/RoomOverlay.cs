@@ -30,7 +30,8 @@ public class RoomOverlay : MonoBehaviour
     {
         if (Instance != null) return Instance;
         var host = EvaluationService.Ensure().gameObject;
-        return host.GetComponent<RoomOverlay>() ?? host.AddComponent<RoomOverlay>();
+        var c = host.GetComponent<RoomOverlay>();
+        return c != null ? c : host.AddComponent<RoomOverlay>();
     }
 
     void Awake() => Instance = this;

@@ -4,17 +4,23 @@ using UnityEngine.AI;
 using UnityEngine.UI;
 
 /// <summary>
-/// The client during the tour: a simple primitive figure with a face that
-/// smiles or frowns, a head that turns toward what it looks at, a thought
-/// bubble, and hearts / rain particles. Moves with a NavMeshAgent on the
-/// HouseNavMesh.
+/// The client during the tour: a simple primitive figure with a face (mouth and
+/// brows), a head that turns toward what it looks at, a thought bubble, and
+/// hearts / rain particles. Five emotions, each with its own face, body cue
+/// and effect: Curious (raised brows, head tilt), Happy (smile, a few hearts),
+/// Delighted (big smile, hop, many hearts), Unhappy (frown, sad brows, rain),
+/// Upset (deep frown, angry brows, head shake, heavy rain). Moves with a
+/// NavMeshAgent on the HouseNavMesh.
 /// </summary>
 public class ClientNPC : MonoBehaviour
 {
-    public enum Mood { Neutral, Happy, Unhappy }
+    public enum Mood { Neutral, Curious, Happy, Delighted, Unhappy, Upset }
+
+    public Mood Current { get; private set; }
 
     public NavMeshAgent Agent { get; private set; }
-    Transform head, mouthL, mouthR;
+    Transform visual, head, mouthL, mouthR, browL, browR;
+    float hopUntil, shakeUntil, tilt;
     Canvas bubbleCanvas;
     TextMeshProUGUI bubbleText;
     float bubbleUntil;
@@ -67,9 +73,11 @@ public class ClientNPC : MonoBehaviour
         skin = Mat(new Color(0.96f, 0.80f, 0.66f));
         cloth = Mat(clothColor);
         dark = Mat(new Color(0.18f, 0.14f, 0.12f));
-        Part(PrimitiveType.Capsule, transform, new Vector3(0, 0.55f, 0), new Vector3(0.36f, 0.42f, 0.28f), cloth);
+        visual = new GameObject("Visual").transform; // hops move this, the agent moves the root
+        visual.SetParent(transform, false);
+        Part(PrimitiveType.Capsule, visual, new Vector3(0, 0.55f, 0), new Vector3(0.36f, 0.42f, 0.28f), cloth);
         head = new GameObject("Head").transform;
-        head.SetParent(transform, false);
+        head.SetParent(visual, false);
         head.localPosition = new Vector3(0, 1.12f, 0);
         Part(PrimitiveType.Sphere, head, Vector3.zero, Vector3.one * 0.32f, skin);
         Part(PrimitiveType.Sphere, head, new Vector3(0, 0.06f, -0.03f), new Vector3(0.34f, 0.24f, 0.32f), dark); // hair
@@ -77,6 +85,8 @@ public class ClientNPC : MonoBehaviour
         Part(PrimitiveType.Sphere, head, new Vector3(0.06f, 0.02f, 0.145f), Vector3.one * 0.04f, dark);
         mouthL = Part(PrimitiveType.Cube, head, new Vector3(-0.025f, -0.07f, 0.15f), new Vector3(0.05f, 0.012f, 0.01f), dark).transform;
         mouthR = Part(PrimitiveType.Cube, head, new Vector3(0.025f, -0.07f, 0.15f), new Vector3(0.05f, 0.012f, 0.01f), dark).transform;
+        browL = Part(PrimitiveType.Cube, head, new Vector3(-0.06f, 0.075f, 0.14f), new Vector3(0.06f, 0.012f, 0.01f), dark).transform;
+        browR = Part(PrimitiveType.Cube, head, new Vector3(0.06f, 0.075f, 0.14f), new Vector3(0.06f, 0.012f, 0.01f), dark).transform;
 
         // thought bubble (world-space canvas above the head)
         var cgo = new GameObject("Bubble", typeof(RectTransform));
@@ -138,12 +148,27 @@ public class ClientNPC : MonoBehaviour
 
     public void SetMood(Mood mood)
     {
-        float a = mood == Mood.Happy ? 25f : mood == Mood.Unhappy ? -25f : 0f;
-        float y = mood == Mood.Unhappy ? -0.075f : -0.07f;
+        Current = mood;
+        // mouth corner angle (+ smile / - frown), mouth height and width; brow height and angle (+ sad / - angry)
+        float a = 0f, y = -0.07f, w = 0.05f, browY = 0.075f, browA = 0f;
+        tilt = 0f;
+        switch (mood)
+        {
+            case Mood.Curious: w = 0.03f; browY = 0.092f; tilt = 12f; break;
+            case Mood.Happy: a = 20f; break;
+            case Mood.Delighted: a = 38f; y = -0.066f; browY = 0.088f; break;
+            case Mood.Unhappy: a = -22f; y = -0.075f; browA = 14f; break;
+            case Mood.Upset: a = -38f; y = -0.078f; browY = 0.07f; browA = -22f; break;
+        }
         mouthL.localRotation = Quaternion.Euler(0, 0, -a);
         mouthR.localRotation = Quaternion.Euler(0, 0, a);
-        mouthL.localPosition = new Vector3(-0.025f, y, 0.15f);
-        mouthR.localPosition = new Vector3(0.025f, y, 0.15f);
+        mouthL.localPosition = new Vector3(-w * 0.5f, y, 0.15f);
+        mouthR.localPosition = new Vector3(w * 0.5f, y, 0.15f);
+        mouthL.localScale = mouthR.localScale = new Vector3(w, 0.012f, 0.01f);
+        browL.localPosition = new Vector3(-0.06f, browY, 0.14f);
+        browR.localPosition = new Vector3(0.06f, browY, 0.14f);
+        browL.localRotation = Quaternion.Euler(0, 0, browA);
+        browR.localRotation = Quaternion.Euler(0, 0, -browA);
     }
 
     /// <summary>Show a thought, change the face, burst particles (rate grows with how strong the feeling is).</summary>
@@ -153,11 +178,19 @@ public class ClientNPC : MonoBehaviour
         bubbleCanvas.gameObject.SetActive(true);
         bubbleUntil = Time.time + seconds;
         SetMood(mood);
-        var ps = mood == Mood.Happy ? hearts : mood == Mood.Unhappy ? rain : null;
+        float rate = 0f;
+        ParticleSystem ps = null;
+        switch (mood)
+        {
+            case Mood.Happy: ps = hearts; rate = 7f; break;
+            case Mood.Delighted: ps = hearts; rate = 20f; hopUntil = Time.time + 0.9f; break;
+            case Mood.Unhappy: ps = rain; rate = 22f; break;
+            case Mood.Upset: ps = rain; rate = 50f; shakeUntil = Time.time + 0.8f; break;
+        }
         if (ps != null)
         {
             var em = ps.emission;
-            em.rateOverTime = (mood == Mood.Happy ? 14f : 40f) * Mathf.Clamp(intensity, 0.4f, 2f);
+            em.rateOverTime = rate * Mathf.Clamp(intensity, 0.4f, 2f);
             ps.Play();
         }
     }
@@ -185,8 +218,12 @@ public class ClientNPC : MonoBehaviour
             var want = Quaternion.LookRotation(dir);
             float yaw = Mathf.DeltaAngle(transform.eulerAngles.y, want.eulerAngles.y);
             yaw = Mathf.Clamp(yaw, -70f, 70f);
-            head.localRotation = Quaternion.Slerp(head.localRotation, Quaternion.Euler(0, yaw, 0), 8f * Time.deltaTime);
+            if (Time.time < shakeUntil) yaw += Mathf.Sin(Time.time * 26f) * 22f; // shaking the head
+            head.localRotation = Quaternion.Slerp(head.localRotation, Quaternion.Euler(0, yaw, tilt), 8f * Time.deltaTime);
         }
+        // a little hop of joy
+        float hop = Time.time < hopUntil ? Mathf.Abs(Mathf.Sin((hopUntil - Time.time) * Mathf.PI * 3.3f)) * 0.12f : 0f;
+        visual.localPosition = new Vector3(0, hop, 0);
     }
 
     void OnDestroy()

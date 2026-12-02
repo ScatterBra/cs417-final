@@ -55,13 +55,8 @@ public static class BriefGenerator
 
     public static string TypeName(string type)
     {
-        switch (type)
-        {
-            case "bedroom": return "bedroom";
-            case "living": return "living room";
-            case "dining": return "dining room";
-            default: return type;
-        }
+        // every room type, old and new, from the shared table
+        return RoomTypes.Name(type).ToLowerInvariant();
     }
 
     public static string FacingName(string facing)

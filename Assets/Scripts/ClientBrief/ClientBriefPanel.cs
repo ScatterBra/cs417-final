@@ -122,8 +122,10 @@ public partial class ClientBriefPanel : MonoBehaviour
 
     public void SetVisible(bool v)
     {
+        bool opening = v && !visible;
         visible = v;
         if (panel != null) panel.gameObject.SetActive(v);
+        if (opening && panel != null && isActiveAndEnabled) StartCoroutine(PopIn(panel));
     }
 
     public void ToggleVisible() => SetVisible(!visible);

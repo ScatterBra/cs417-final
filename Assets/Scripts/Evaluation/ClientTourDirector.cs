@@ -35,7 +35,8 @@ public class ClientTourDirector : MonoBehaviour
     {
         if (Instance != null) return Instance;
         var host = EvaluationService.Ensure().gameObject;
-        return host.GetComponent<ClientTourDirector>() ?? host.AddComponent<ClientTourDirector>();
+        var c = host.GetComponent<ClientTourDirector>();
+        return c != null ? c : host.AddComponent<ClientTourDirector>();
     }
 
     void Awake() => Instance = this;
@@ -52,6 +53,7 @@ public class ClientTourDirector : MonoBehaviour
     public void Play(CommissionResult res, Brief brief, Action done)
     {
         if (running) Finish();
+        Skipped = false;
         onDone = done;
         probe ??= new NavMeshPath();
         bm = FindAnyObjectByType<BuildManager>();
@@ -68,13 +70,16 @@ public class ClientTourDirector : MonoBehaviour
     }
 
     /// <summary>Skip the rest of the tour (Esc does the same).</summary>
-    public void Skip() { if (running) Finish(); }
+    /// <summary>True when the last tour was cut short by the player (Esc / Skip).</summary>
+    public bool Skipped { get; private set; }
+
+    public void Skip() { if (running) { Skipped = true; Finish(); } }
 
     void Update()
     {
         if (!running) return;
         var kb = Keyboard.current;
-        if (kb != null && kb.escapeKey.wasPressedThisFrame) Finish();
+        if (kb != null && kb.escapeKey.wasPressedThisFrame) Skip();
     }
 
     // ---- follow camera: a steep perspective view so the client is visible inside rooms
@@ -132,7 +137,7 @@ public class ClientTourDirector : MonoBehaviour
         float start = Time.time;
         var cfg = EvaluationConfig.Active;
         npc = ClientNPC.Spawn(World(space.SpawnLocal), new Color(0.85f, 0.45f, 0.30f));
-        npc.Say("Let's see my new home!", ClientNPC.Mood.Neutral, 1.6f);
+        npc.Say("Let's see my new home!", ClientNPC.Mood.Curious, 1.6f);
         yield return new WaitForSeconds(1.2f);
 
         // rooms to visit: typed, reachable rooms, nearest first
@@ -166,7 +171,7 @@ public class ClientTourDirector : MonoBehaviour
             yield return WalkTo(spot);
             npc.LookAt(heart);
             React(room, cfg);
-            if (FeedbackFX.I != null) FeedbackFX.I.Chime(npc.transform.position, Reaction(room, cfg) == ClientNPC.Mood.Happy ? 1.3f : 0.8f);
+            if (FeedbackFX.I != null) FeedbackFX.I.Chime(npc.transform.position, Reaction(room, cfg) >= ClientNPC.Mood.Happy && Reaction(room, cfg) <= ClientNPC.Mood.Delighted ? 1.3f : 0.8f);
             yield return new WaitForSeconds(1.7f);
             npc.LookAt(null);
         }
@@ -178,14 +183,14 @@ public class ClientTourDirector : MonoBehaviour
             StairReport bad = space.stairs.Find(s => !string.IsNullOrEmpty(s.problem));
             if (bad != null && space.Reached(bad.piece.level, bad.entry.x * 4 + 1, bad.entry.y * 4 + 1))
                 yield return WalkTo(World(space.CellCenterLocal(bad.piece.level, bad.entry)));
-            npc.Say("I can't get upstairs!", ClientNPC.Mood.Unhappy, 2f);
+            npc.Say("I can't get upstairs!", ClientNPC.Mood.Upset, 2f);
             if (FeedbackFX.I != null) FeedbackFX.I.Invalid(npc.transform.position);
             yield return new WaitForSeconds(2f);
         }
         var sleep = res.requirements.Find(r => r.kind == RuleKind.RoomCount && r.id == "rooms.bedroom" && !r.pass);
         if (sleep != null)
         {
-            npc.Say("Where would I sleep?", ClientNPC.Mood.Unhappy, 2f);
+            npc.Say("Where would I sleep?", ClientNPC.Mood.Upset, 2f);
             if (FeedbackFX.I != null) FeedbackFX.I.Invalid(npc.transform.position);
             yield return new WaitForSeconds(2f);
         }
@@ -194,7 +199,7 @@ public class ClientTourDirector : MonoBehaviour
             var missing = res.FirstFailedMustHave();
             if (missing != null && missing.kind != RuleKind.StairsConnect)
             {
-                npc.Say(Short(missing), ClientNPC.Mood.Unhappy, 2.2f);
+                npc.Say(Short(missing), ClientNPC.Mood.Upset, 2.2f);
                 yield return new WaitForSeconds(2.2f);
             }
         }
@@ -204,9 +209,9 @@ public class ClientTourDirector : MonoBehaviour
         if (cam != null) npc.LookAt(npc.transform.position - cam.transform.forward * 3f);
         if (res.passed)
             npc.Say(res.stars >= 3 ? "I love it! Perfect!" : res.stars == 2 ? "This is lovely, thank you!" : "It works for us. Thanks!",
-                ClientNPC.Mood.Happy, 2.6f, res.satisfaction / 60f);
+                res.stars >= 3 ? ClientNPC.Mood.Delighted : ClientNPC.Mood.Happy, 2.6f, res.satisfaction / 60f);
         else
-            npc.Say("Not quite what we asked for...", ClientNPC.Mood.Unhappy, 2.6f, 1.5f);
+            npc.Say("Not quite what we asked for...", ClientNPC.Mood.Upset, 2.6f, 1.5f);
         if (FeedbackFX.I != null) FeedbackFX.I.Chime(npc.transform.position, res.passed ? 1.5f : 0.6f);
         yield return new WaitForSeconds(2.6f);
         Finish();
@@ -238,7 +243,8 @@ public class ClientTourDirector : MonoBehaviour
         var def = RoomTypes.Get(r.type);
         if (a.brightness < cfg.tooDarkBelow || (def != null && def.quiet && a.noise > cfg.quietRoomLimit) || r.freeShare < cfg.crampedFreeShare)
             return ClientNPC.Mood.Unhappy;
-        return a.QualityIndex(a.style >= 0) >= 70f ? ClientNPC.Mood.Happy : ClientNPC.Mood.Neutral;
+        if (string.IsNullOrEmpty(r.type)) return ClientNPC.Mood.Curious;
+        return a.QualityIndex(a.style >= 0) >= 70f ? ClientNPC.Mood.Delighted : ClientNPC.Mood.Happy;
     }
 
     void React(SpaceRoom r, EvaluationConfig cfg)
@@ -249,9 +255,9 @@ public class ClientTourDirector : MonoBehaviour
         if (a.brightness < cfg.tooDarkBelow) npc.Say("It's too dark in here.", ClientNPC.Mood.Unhappy);
         else if (def != null && def.quiet && a.noise > cfg.quietRoomLimit) npc.Say("Too noisy to rest...", ClientNPC.Mood.Unhappy);
         else if (r.freeShare < cfg.crampedFreeShare) npc.Say("A bit cramped.", ClientNPC.Mood.Unhappy);
-        else if (string.IsNullOrEmpty(r.type)) npc.Say("What is this room for?", ClientNPC.Mood.Neutral);
-        else if (a.QualityIndex(a.style >= 0) >= 70f) npc.Say($"I love this {name}!", ClientNPC.Mood.Happy, 2f, a.QualityIndex(true) / 70f);
-        else npc.Say($"A nice {name}.", ClientNPC.Mood.Neutral);
+        else if (string.IsNullOrEmpty(r.type)) npc.Say("What is this room for?", ClientNPC.Mood.Curious);
+        else if (a.QualityIndex(a.style >= 0) >= 70f) npc.Say($"I love this {name}!", ClientNPC.Mood.Delighted, 2f, a.QualityIndex(true) / 70f);
+        else npc.Say($"A nice {name}.", ClientNPC.Mood.Happy);
     }
 
     void Finish()

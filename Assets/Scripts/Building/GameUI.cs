@@ -688,7 +688,11 @@ public partial class GameUI : MonoBehaviour
 
     ClientBriefPanel clientBrief;
 
-    void ToggleBriefPanel() => ShowBrief(clientBrief == null || !clientBrief.Visible);
+    void ToggleBriefPanel()
+    {
+        ShowBrief(clientBrief == null || !clientBrief.Visible);
+        if (studioAudio != null) studioAudio.Tap(); // open / close brief feedback
+    }
 
     /// <summary>Open/close the merged brief. Story mode shows the current job;
     /// free mode shows the Client Brief panel's own client list.</summary>

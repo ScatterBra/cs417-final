@@ -67,13 +67,13 @@ public partial class GameUI
         {
             ShowToast((lost.MustHave ? "Must-have lost: " : "Wish lost: ") + lost.label + ". " + lost.reason);
             if (FeedbackFX.I != null) FeedbackFX.I.Invalid(at);
-            if (lost.MustHave) Tip(2, "Open the Brief and click the red line: the camera goes to the problem.");
         }
         else if (gained != null)
         {
             ShowToast((gained.MustHave ? "Must-have met: " : "Wish granted: ") + gained.label);
             if (FeedbackFX.I != null) FeedbackFX.I.Chime(at, gained.MustHave ? 1f : 1.25f);
             if (RoomOverlay.Instance != null && gained.focus.valid) RoomOverlay.Instance.Flash(gained.focus, true);
+            Tip(2, "First line ticked! Red lines say what is still missing: click one and the camera shows you where.");
         }
         // 3: every must-have is now met
         if (cur.mustMet == cur.mustTotal && prev.mustMet < prev.mustTotal)
@@ -93,15 +93,22 @@ public partial class GameUI
             if (!known.TryGetValue(r.id * 8 + r.level, out var was) || string.IsNullOrEmpty(was))
             {
                 ShowToast("Room recognised: " + r.label);
+                FlashRoom(r);
                 Tip(1, "A room counts once it is closed by walls (doors are fine), fully floored and has its core furniture inside.");
                 break;
             }
-            if (was != r.type) { ShowToast($"This room now reads as a {RoomTypes.Name(r.type).ToLowerInvariant()}"); break; }
+            if (was != r.type) { ShowToast($"This room now reads as a {RoomTypes.Name(r.type).ToLowerInvariant()}"); FlashRoom(r); break; }
         }
         // 7: satisfaction moved a full rank
         var cfg = EvaluationConfig.Active;
         if (cur.mustMet == cur.mustTotal && cfg.RankFor(cur.score) > cfg.RankFor(prev.score) && prev.mustMet == prev.mustTotal)
             ShowToast($"Satisfaction {cur.score}: rank {cfg.RankFor(cur.score)} if you submit now");
+    }
+
+    void FlashRoom(RoomReport r)
+    {
+        if (RoomOverlay.Instance != null) RoomOverlay.Instance.Flash(EvalFocus.At(r.level, r.heart, r.id, r.label), true);
+        if (FeedbackFX.I != null) FeedbackFX.I.Chime(eval.WorldOf(r.level, r.heart), 1.15f);
     }
 
     /// <summary>One-time hint (stored in PlayerPrefs).</summary>
@@ -172,7 +179,13 @@ public partial class GameUI
         if (preview == null) return;
         submitState = SubmissionState.Confirming;
         Tip(3, "Submitting is never final: build on and submit again; a better result pays only the difference.");
-        clientBrief.AskSubmit(preview, mission.Current.persona ?? "the client", ConfirmSubmit, () => submitState = SubmissionState.Idle);
+        if (studioAudio != null) studioAudio.Tap();
+        clientBrief.AskSubmit(preview, mission.Current.persona ?? "the client", ConfirmSubmit, () =>
+        {
+            submitState = SubmissionState.Idle;
+            if (studioAudio != null) studioAudio.Tap();
+            ShowToast("Not submitted. Keep building; the brief stays live.");
+        });
     }
 
     void ConfirmSubmit()
@@ -201,6 +214,7 @@ public partial class GameUI
         if (director.CanPlay(submitted))
         {
             ShowToast("The client is looking around. Esc to skip.");
+            Tip(4, "The client walks through and reacts room by room. Esc skips; the report can replay the tour.");
             director.Play(submitted, mission.Current, ShowSubmissionReport);
         }
         else if (TourCamera.Instance != null && !TourCamera.Active)
@@ -215,6 +229,10 @@ public partial class GameUI
     {
         if (submitted == null) { submitState = SubmissionState.Idle; return; }
         submitState = SubmissionState.Report;
+        bool skipped = ClientTourDirector.Instance != null && ClientTourDirector.Instance.Skipped;
+        if (skipped && studioAudio != null) studioAudio.Tap();
+        if (toastPanel != null && toastPanel.gameObject.activeSelf)
+            toastUntil = Mathf.Min(toastUntil, Time.unscaledTime); // the tour hint ("Esc to skip") is done: fade it out
         SetHudHidden(false);
         var res = submitted;
         string xp = null;
@@ -223,6 +241,7 @@ public partial class GameUI
                 ? (mission.EarnedXP > 0 ? $"+{mission.EarnedXP} XP  (${res.budget - res.cost:N0} left / ${MissionManager.BudgetPerXP})"
                                         : "No new XP: this does not beat your best result for the level.")
                 : "No XP until the client accepts the house.";
+        if (skipped) xp = (string.IsNullOrEmpty(xp) ? "" : xp + "\n") + "<size=80%><color=#C8BCA8>Tour skipped - Replay tour to watch the client.</color></size>";
         var buttons = new List<ClientBriefPanel.ReportButton>
         {
             new ClientBriefPanel.ReportButton("Back to build", () => { CloseReport(); ShowBrief(true); }),
@@ -235,7 +254,6 @@ public partial class GameUI
                 ShowCareerResult(submitPreviousXP);
             }, true));
         clientBrief.ShowReport(res, mission.Current.persona, xp, mission.ClientWords(), buttons);
-        Tip(4, "The report lists what to fix first. Back to build keeps the house; the brief keeps ticking live.");
         if (FeedbackFX.I != null && res.passed) FeedbackFX.I.Chime(Vector3.zero, 1.2f);
     }
 
