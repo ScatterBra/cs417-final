@@ -275,6 +275,64 @@ public partial class ClientBriefPanel
         return card;
     }
 
+    /// <summary>The report plays out: bars fill one by one while the satisfaction
+    /// counts up, then the rank lands and the earned stars pop in with rising chimes.
+    /// Any frame can be the last (card closed): everything ends at the final state.</summary>
+    System.Collections.IEnumerator RevealReport(CommissionResult res, TMP_Text sat, string finalSat,
+        RectTransform rank, List<Image> stars, List<(RectTransform fill, float target)> fills)
+    {
+        string tail = finalSat.Substring(finalSat.IndexOf('/') - 1); // " / 100     Must-haves ..."
+        foreach (var f in fills) f.fill.anchorMax = new Vector2(0, 1);
+        rank.localScale = Vector3.zero;
+        var earned = new List<Color>();
+        foreach (var st in stars) { earned.Add(st.color); st.color = new Color(1, 1, 1, 0.15f); }
+
+        const float perBar = 0.22f;
+        float barsDur = perBar * Mathf.Max(1, fills.Count);
+        for (float t = 0f; t < barsDur; t += Time.unscaledDeltaTime)
+        {
+            if (sat == null) yield break;
+            for (int i = 0; i < fills.Count; i++)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - i * perBar) / (perBar * 1.6f)));
+                fills[i].fill.anchorMax = new Vector2(fills[i].target * k, 1);
+            }
+            sat.text = "Satisfaction " + Mathf.RoundToInt(res.score * Mathf.Clamp01(t / barsDur)) + tail;
+            yield return null;
+        }
+        if (sat == null) yield break;
+        foreach (var f in fills) f.fill.anchorMax = new Vector2(f.target, 1);
+        sat.text = finalSat;
+
+        // the rank lands with a small overshoot
+        for (float t = 0f; t < 0.3f; t += Time.unscaledDeltaTime)
+        {
+            if (rank == null) yield break;
+            float k = t / 0.3f;
+            rank.localScale = Vector3.one * (k < 0.7f ? Mathf.Lerp(1.6f, 0.92f, k / 0.7f) : Mathf.Lerp(0.92f, 1f, (k - 0.7f) / 0.3f));
+            yield return null;
+        }
+        if (rank == null) yield break;
+        rank.localScale = Vector3.one;
+
+        for (int i = 0; i < stars.Count; i++)
+        {
+            if (stars[i] == null) yield break;
+            stars[i].color = earned[i];
+            if (i < res.stars)
+            {
+                if (FeedbackFX.I != null) FeedbackFX.I.Chime(Vector3.zero, 1f + 0.18f * i);
+                var rt = stars[i].rectTransform;
+                for (float t = 0f; t < 0.18f && rt != null; t += Time.unscaledDeltaTime)
+                {
+                    rt.localScale = Vector3.one * (1f + 0.6f * Mathf.Sin(Mathf.PI * t / 0.18f));
+                    yield return null;
+                }
+                if (rt != null) rt.localScale = Vector3.one;
+            }
+        }
+    }
+
     /// <summary>Short fade + scale-in (brief panel and dialogs).</summary>
     static System.Collections.IEnumerator PopIn(RectTransform p)
     {
@@ -359,12 +417,13 @@ public partial class ClientBriefPanel
         var verdict = NewText("Verdict", card, res.passed ? "ACCEPTED" : "NOT ACCEPTED YET", 30,
             res.passed ? MetColor : new Color(0.95f, 0.55f, 0.50f), ref y, 44);
         verdict.fontStyle = FontStyles.Bold;
-        NewText("Satisfaction", card, $"Satisfaction {res.score} / 100     Must-haves {res.mustMet}/{res.mustTotal}     Wishes {res.prefMet}/{res.prefTotal}",
+        var satText = NewText("Satisfaction", card, $"Satisfaction {res.score} / 100     Must-haves {res.mustMet}/{res.mustTotal}     Wishes {res.prefMet}/{res.prefTotal}",
             16, TextColor, ref y, 26);
         float ry = top + 6;
         var rank = NewText("Rank", card, res.RankText, 64, res.passed ? Accent : SoftText, ref ry, 72);
         rank.alignment = TextAlignmentOptions.MidlineRight; rank.fontStyle = FontStyles.Bold;
         rank.rectTransform.offsetMax = new Vector2(-130, rank.rectTransform.offsetMax.y);
+        var stars = new List<Image>();
         for (int i = 0; i < 3; i++)
         {
             var star = NewUI("Star" + i, card);
@@ -372,12 +431,15 @@ public partial class ClientBriefPanel
             star.anchoredPosition = new Vector2(-96 + i * 30, top - 38);
             star.sizeDelta = new Vector2(18, 18);
             star.localRotation = Quaternion.Euler(0, 0, 45);
-            star.gameObject.AddComponent<Image>().color = i < res.stars ? Accent : new Color(1, 1, 1, 0.15f);
+            var img = star.gameObject.AddComponent<Image>();
+            img.color = i < res.stars ? Accent : new Color(1, 1, 1, 0.15f);
+            stars.Add(img);
         }
         if (!string.IsNullOrEmpty(clientWords))
             Wrapped(card, "Words", $"{client}: “{clientWords}”", 16, TitleColor, ref y, 680).fontStyle = FontStyles.Italic;
 
         // breakdown bars
+        var fills = new List<(RectTransform fill, float target)>();
         y -= 6;
         foreach (var line in res.breakdown)
         {
@@ -389,6 +451,7 @@ public partial class ClientBriefPanel
             bar.gameObject.AddComponent<Image>().color = BarBgColor;
             var fill = NewUI("Fill", bar);
             fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(line.max > 0 ? Mathf.Clamp01(line.earned / line.max) : 0, 1);
+            fills.Add((fill, fill.anchorMax.x));
             fill.offsetMin = fill.offsetMax = Vector2.zero;
             fill.gameObject.AddComponent<Image>().color = Accent;
             float vy = lineY;
@@ -418,5 +481,7 @@ public partial class ClientBriefPanel
                 bt.primary ? new Color(0.30f, 0.55f, 0.42f, 0.95f) : ButtonColor * 2.5f, () => bt.action?.Invoke());
         }
         card.sizeDelta = new Vector2(720, Mathf.Max(360, -y + 90));
+        if (isActiveAndEnabled)
+            StartCoroutine(RevealReport(res, satText, satText.text, rank.rectTransform, stars, fills));
     }
 }
