@@ -24,7 +24,7 @@ public class ClientBriefData
 /// RoomAnalyzer-driven automatic evaluation is integrated via SetRequirementMet).
 /// "Next Client" (button or N key) cycles through the available client briefs.
 /// </summary>
-public class ClientBriefPanel : MonoBehaviour
+public partial class ClientBriefPanel : MonoBehaviour
 {
     [Header("Client Brief (first client)")]
     public string clientName = "Grandma's New Home";
@@ -189,7 +189,7 @@ public class ClientBriefPanel : MonoBehaviour
     {
         scoreNow = score;
         scoreMax = max;
-        if (scoreLabel != null) scoreLabel.text = $"Score: {score} / {max}";
+        if (scoreLabel != null && jobBrief == null) scoreLabel.text = $"Score: {score} / {max}";
     }
 
     /// <summary>Result of the last Submit: the client's words, pass/fail, and
@@ -234,7 +234,7 @@ public class ClientBriefPanel : MonoBehaviour
     /// <summary>Switches to the next client brief and resets its checklist.</summary>
     public void NextClient()
     {
-        if (HasExternal) return; // a story job can't be skipped from here
+        if (HasExternal || jobBrief != null) return; // a story job can't be skipped from here
         ShowClient((clientIndex + 1) % ClientCount);
     }
 
@@ -252,6 +252,7 @@ public class ClientBriefPanel : MonoBehaviour
             if (Application.isPlaying) Destroy(panel.gameObject);
             else DestroyImmediate(panel.gameObject);
         }
+        if (jobBrief != null) { BuildCommissionPanel(); return; } // structured job (see .Commission.cs)
 
         // Panel (top-right corner by default; GameUI re-places it under its Brief button)
         panel = NewUI("ClientBriefPanel", Canvas.transform);
@@ -386,7 +387,7 @@ public class ClientBriefPanel : MonoBehaviour
 
     public void ToggleRequirement(int index)
     {
-        if (HasExternal) return; // an outside brief is ticked by evaluation, not by hand
+        if (HasExternal || jobBrief != null) return; // an outside brief is ticked by evaluation, not by hand
         if (index < 0 || index >= met.Count) return;
         SetRequirementMet(index, !met[index]);
     }
@@ -410,6 +411,7 @@ public class ClientBriefPanel : MonoBehaviour
 
     void Refresh()
     {
+        if (jobBrief != null) return; // the commission view is rebuilt from its result
         var reqs = CurrentRequirements;
         for (int i = 0; i < rowLabels.Count; i++)
         {

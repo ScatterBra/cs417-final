@@ -32,8 +32,8 @@ public class EvaluationService : MonoBehaviour
 
     void Start()
     {
-        grid = FindFirstObjectByType<GridSystem>();
-        mission = FindFirstObjectByType<MissionManager>();
+        grid = FindAnyObjectByType<GridSystem>();
+        mission = FindAnyObjectByType<MissionManager>();
     }
 
     public bool HasJob => mission != null && mission.HasBrief && mission.Current != null && grid != null;
@@ -48,7 +48,7 @@ public class EvaluationService : MonoBehaviour
             if (Live != null) { var prev = Live; Live = null; Space = null; lastBrief = null; Changed?.Invoke(prev, null); }
             return;
         }
-        if (bm == null) bm = FindFirstObjectByType<BuildManager>();
+        if (bm == null) bm = FindAnyObjectByType<BuildManager>();
         if (bm != null && !bm.SessionStarted) return;
         int h = CommissionEvaluator.StateHash(grid);
         if (h == lastHash && mission.Current == lastBrief && mission.Current.commissionId == lastCommission && Live != null) return;
@@ -103,7 +103,7 @@ public class EvaluationService : MonoBehaviour
     public static EvaluationService Ensure()
     {
         if (Instance != null) return Instance;
-        var existing = FindFirstObjectByType<EvaluationService>();
+        var existing = FindAnyObjectByType<EvaluationService>();
         if (existing != null) return existing;
         var go = new GameObject("ClientEvaluation");
         return go.AddComponent<EvaluationService>();

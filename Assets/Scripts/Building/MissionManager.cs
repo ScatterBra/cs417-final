@@ -322,6 +322,19 @@ public class MissionManager : MonoBehaviour
         }
     }
 
+    /// <summary>The client's own words about the last result (no numbers).</summary>
+    public string ClientWords()
+    {
+        if (!HasResult) return "";
+        if (!LastPassed)
+        {
+            var missing = LastResult != null ? LastResult.FirstFailedMustHave() : null;
+            return missing != null ? "We can't move in yet: " + missing.label.ToLowerInvariant() + "."
+                                   : "It's close, but it isn't the home we pictured yet.";
+        }
+        return BriefGenerator.Verdict(lastMaxScore > 0 ? (float)lastScore / lastMaxScore : 0f);
+    }
+
     public string VerdictText()
     {
         if (!HasResult) return "";

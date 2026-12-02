@@ -420,52 +420,7 @@ public class ClientEvaluationTests
 
     static HouseKit.RoomPlan P(int w, bool s, bool n, params string[] items) => new HouseKit.RoomPlan(w, s, n, items);
 
-    static readonly string[] Bed = { "Bed", "Chair" };
-    static readonly string[] Bath = { "Toilet", "Bathtub" };
-    static readonly string[] Kitchen = { "KitchenCounter", "Fridge", "Chair" };
-    static readonly string[] Dining = { "Table", "Chair", "Chair", "Chair" };
-    static readonly string[] Living = { "Sofa", "Table", "Chair" };
-
-    void BuildReference(int index)
-    {
-        switch (index)
-        {
-            case 0: kit.Rows(2, 2, 3, new[] { P(3, true, true, "Bed"), P(3, true, false, "Sofa", "Table") }); break;
-            case 1: kit.Rows(2, 2, 3, new[] { P(3, true, false, Living), P(3, true, true, "Bed", "Chair", "Chair"), P(3, false, true, Bath) }); break;
-            case 2:
-                kit.Rows(2, 2, 3,
-                    new[] { P(3, true, false, Kitchen), P(3, true, false, Dining), P(3, true, false, Bath) },
-                    new[] { P(3, false, true, Bed), P(3, false, true, Bed), P(3, false, true, "Crib", "Chair") });
-                break;
-            case 3:
-                kit.Rows(2, 2, 3,
-                    new[] { P(3, true, false, "Sofa", "Chair", "Chair"), P(3, true, false, "Desk", "Chair", "Bookshelf", "Chair"), P(3, true, false, Kitchen) },
-                    new[] { P(3, false, true, "Bed", "Chair"), P(3, false, true, Bath) });
-                break;
-            case 4:
-                kit.Rows(2, 2, 3,
-                    new[] { P(6, true, false, "Sofa", "Table", "Chair", "Chair", "Chair", "Chair"), P(3, true, false, Kitchen), P(3, true, false, Dining) },
-                    new[] { P(6, false, true, "Bed", "Chair", "Chair", "Chair"), P(3, false, true, "Bed", "Chair"), P(3, false, true, Bath) });
-                break;
-            case 5:
-                kit.Rows(2, 2, 3,
-                    new[] { P(3, true, false, "Bed", "Sofa"), P(3, true, false, "Desk", "Chair", "Bookshelf", "Chair"), P(3, true, true, Bath) },
-                    new[] { P(3, false, true, "KitchenCounter", "Fridge", "Sofa") });
-                break;
-            case 6:
-                kit.Rows(1, 2, 3, new[]
-                {
-                    P(7, true, false, "Sofa", "Table", "Chair", "Chair", "Chair", "Chair", "Chair", "Chair"),
-                    P(3, true, false, "Desk", "Chair", "Bookshelf"), P(3, false, true, Bed), P(3, false, true, Bath), P(3, true, false, Kitchen),
-                });
-                break;
-            case 7:
-                kit.Rows(2, 2, 3,
-                    new[] { P(3, true, false, Living), P(3, true, false, Kitchen), P(3, true, false, Dining), P(3, true, false, "TeaTable", "FloorCushion", "FloorCushion", "Chair") },
-                    new[] { P(3, false, true, Bed), P(3, false, true, Bed), P(3, false, true, Bed), P(3, false, true, Bath) });
-                break;
-        }
-    }
+    void BuildReference(int index) => kit.Reference(index);
 
     [Test]
     public void A20_EveryStoryCommission_HasAStarterOnlySolution([NUnit.Framework.Range(0, 7)] int index)

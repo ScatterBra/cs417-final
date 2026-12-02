@@ -127,4 +127,56 @@ public class HouseKit
         Roof(0);
         return missing;
     }
+
+    static RoomPlan P(int w, bool s, bool n, params string[] items) => new RoomPlan(w, s, n, items);
+
+    static readonly string[] BedSet = { "Bed", "Chair" };
+    static readonly string[] BathSet = { "Toilet", "Bathtub" };
+    static readonly string[] KitchenSet = { "KitchenCounter", "Fridge", "Chair" };
+    static readonly string[] DiningSet = { "Table", "Chair", "Chair", "Chair" };
+    static readonly string[] LivingSet = { "Sofa", "Table", "Chair" };
+
+    /// <summary>A passing, starter-furniture-only house for story level <paramref name="index"/>
+    /// (used by the feasibility tests and the editor demo menu).</summary>
+    public void Reference(int index)
+    {
+        switch (index)
+        {
+            case 0: Rows(2, 2, 3, new[] { P(3, true, true, "Bed"), P(3, true, false, "Sofa", "Table") }); break;
+            case 1: Rows(2, 2, 3, new[] { P(3, true, false, LivingSet), P(3, true, true, "Bed", "Chair", "Chair"), P(3, false, true, BathSet) }); break;
+            case 2:
+                Rows(2, 2, 3,
+                    new[] { P(3, true, false, KitchenSet), P(3, true, false, DiningSet), P(3, true, false, BathSet) },
+                    new[] { P(3, false, true, BedSet), P(3, false, true, BedSet), P(3, false, true, "Crib", "Chair") });
+                break;
+            case 3:
+                Rows(2, 2, 3,
+                    new[] { P(3, true, false, "Sofa", "Chair", "Chair"), P(3, true, false, "Desk", "Chair", "Bookshelf", "Chair"), P(3, true, false, KitchenSet) },
+                    new[] { P(3, false, true, "Bed", "Chair"), P(3, false, true, BathSet) });
+                break;
+            case 4:
+                Rows(2, 2, 3,
+                    new[] { P(6, true, false, "Sofa", "Table", "Chair", "Chair", "Chair", "Chair"), P(3, true, false, KitchenSet), P(3, true, false, DiningSet) },
+                    new[] { P(6, false, true, "Bed", "Chair", "Chair", "Chair"), P(3, false, true, "Bed", "Chair"), P(3, false, true, BathSet) });
+                break;
+            case 5:
+                Rows(2, 2, 3,
+                    new[] { P(3, true, false, "Bed", "Sofa"), P(3, true, false, "Desk", "Chair", "Bookshelf", "Chair"), P(3, true, true, BathSet) },
+                    new[] { P(3, false, true, "KitchenCounter", "Fridge", "Sofa") });
+                break;
+            case 6:
+                Rows(1, 2, 3, new[]
+                {
+                    P(7, true, false, "Sofa", "Table", "Chair", "Chair", "Chair", "Chair", "Chair", "Chair"),
+                    P(3, true, false, "Desk", "Chair", "Bookshelf"), P(3, false, true, BedSet), P(3, false, true, BathSet), P(3, true, false, KitchenSet),
+                });
+                break;
+            case 7:
+                Rows(2, 2, 3,
+                    new[] { P(3, true, false, LivingSet), P(3, true, false, KitchenSet), P(3, true, false, DiningSet), P(3, true, false, "TeaTable", "FloorCushion", "FloorCushion", "Chair") },
+                    new[] { P(3, false, true, BedSet), P(3, false, true, BedSet), P(3, false, true, BedSet), P(3, false, true, BathSet) });
+                break;
+        }
+    }
+
 }

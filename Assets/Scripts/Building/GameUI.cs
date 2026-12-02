@@ -648,6 +648,8 @@ public partial class GameUI : MonoBehaviour
         // Submit and the result (score, verdict, Next Level) live inside the brief
         clientBrief.onSubmit = SubmitMission;
         clientBrief.onNextLevel = GoToNextLevel;
+        clientBrief.onLocate = LocateRequirement;
+        InitEvaluation();
     }
 
     /// <summary>Masked, vertically scrollable text area: long briefs/verdicts
@@ -696,57 +698,14 @@ public partial class GameUI : MonoBehaviour
         if (show)
         {
             bool story = mission != null && mission.HasBrief && mission.Current != null;
-            if (story) RefreshJobBrief(); else clientBrief.ClearExternalBrief();
+            if (story) RefreshJobBrief(); else { clientBrief.ClearCommission(); clientBrief.ClearExternalBrief(); }
             if (historyPanel != null) historyPanel.gameObject.SetActive(false); // same corner as the history
         }
         clientBrief.SetVisible(show);
+        if (RoomOverlay.Instance != null) RoomOverlay.Instance.labelsVisible = show && mission != null && mission.HasBrief;
     }
 
-    float briefCheckAt;
-
-    /// <summary>One wording for the whole job: the checklist lines are RuleChecker's
-    /// items (the same lines the Inspection Report prints), ticked from its live
-    /// results. The client's special requests are unscored wishes.</summary>
-    void RefreshJobBrief()
-    {
-        if (clientBrief == null || mission == null || mission.Current == null || bm == null || bm.grid == null) return;
-        var results = RuleChecker.Check(bm.grid, mission.Current, out int score, out int max);
-        var lines = new List<string>();
-        foreach (var r in results) lines.Add(r.item);
-        var notes = new List<string>(mission.Current.special);
-        if (mission.StoryActive) notes.Add($"Pass with money left. Each ${MissionManager.BudgetPerXP} saved earns 1 XP (rounded up). Replays pay only the improvement.");
-        clientBrief.ShowExternalBrief(mission.Current.title, lines, notes);
-        for (int i = 0; i < results.Count; i++)
-        {
-            clientBrief.SetRequirementMet(i, results[i].pass);
-            clientBrief.SetRequirementPoints(i, results[i].points, results[i].maxPoints, results[i].progress); // so the score adds up row by row
-        }
-        clientBrief.SetScore(score, max);
-        briefCheckAt = Time.unscaledTime + 1f;
-    }
-
-    /// <summary>Keep the open job brief's ticks live (about once a second).</summary>
-    void UpdateJobBrief()
-    {
-        if (clientBrief == null || !clientBrief.Visible || Time.unscaledTime < briefCheckAt) return;
-        if (mission != null && mission.HasBrief && mission.Current != null) RefreshJobBrief();
-    }
-
-    /// <summary>The brief's Submit button: score the house, then show the client's
-    /// verdict (and Next Level when passed) right in the brief.</summary>
-    /// <summary>Submit: first the tour glides through the house (skippable), then the
-    /// house is scored and the verdict shows in the brief.</summary>
-    void SubmitMission()
-    {
-        if (mission == null || mission.Current == null) return;
-        if (TourCamera.Instance != null && !TourCamera.Active)
-        {
-            ShowBrief(false);
-            ShowToast("Tour: the client walks through your house. Click or Esc to skip.");
-            TourCamera.Instance.Play(() => { ScoreSubmission(); ShowBrief(true); });
-        }
-        else ScoreSubmission();
-    }
+    // RefreshJobBrief / UpdateJobBrief / SubmitMission: see GameUI.Evaluation.cs
 
     public bool MenuOpen => menuPanel != null && menuPanel.gameObject.activeSelf;
 
@@ -754,27 +713,6 @@ public partial class GameUI : MonoBehaviour
     public void SetHudHidden(bool hidden)
     {
         if (rootCanvas != null) rootCanvas.enabled = !hidden;
-    }
-
-    void ScoreSubmission()
-    {
-        int previousXP = mission.CareerXP;
-        mission.Submit();
-        bool passed = mission.LastPassed;
-        RefreshJobBrief(); // ticks + score from the same check
-        clientBrief.SetVerdict(mission.VerdictText(), passed, mission.HasNextLevel);
-        if (mission.IsWorkshop)
-        {
-            ShowToast(mission.VerdictText());
-            return;
-        }
-        if (passed)
-        {
-            if (furnitureCatalog != null) furnitureCatalog.RefreshIfOpen();
-            studioAudio.SetStage(mission.CareerXP);
-            ShowCareerResult(previousXP);
-        }
-        else ShowToast(mission.VerdictText());
     }
 
     void InitializeFurnitureCatalog(Transform root)
