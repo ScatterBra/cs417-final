@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 868c7c2c3b8884900ba70082bae83cf8, type: 3}
+  m_Name: Stove
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureItem
+  displayName: Four-Burner Stove
+  size: {x: 0.75, y: 0.94, z: 0.75}
+  color: {r: 0.84, g: 0.8, b: 0.7, a: 1}
+  prefersWall: 1
+  prefab: {fileID: 100000, guid: 013192dd17275f6283889033582b9bc8, type: 3}
+  price: 1050
+  roomHint: kitchen
+  category: 4
+  workshopReward: 0
+  stats:
+    comfort: 1
+    utility: 5
+    design: 3
+    trendiness: 2
+  unlockXP: 450

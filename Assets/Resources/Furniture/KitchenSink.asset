@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 868c7c2c3b8884900ba70082bae83cf8, type: 3}
+  m_Name: KitchenSink
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureItem
+  displayName: Kitchen Sink
+  size: {x: 1.25, y: 1.11, z: 0.75}
+  color: {r: 0.37, g: 0.58, b: 0.55, a: 1}
+  prefersWall: 1
+  prefab: {fileID: 100000, guid: 172d48505e815c02ac8bb9bb34dc8903, type: 3}
+  price: 780
+  roomHint: kitchen
+  category: 4
+  workshopReward: 0
+  stats:
+    comfort: 1
+    utility: 5
+    design: 2
+    trendiness: 2
+  unlockXP: 200
