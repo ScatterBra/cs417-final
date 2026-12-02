@@ -44,7 +44,67 @@ public partial class ClientBriefPanel
         submitBusy = busy;
         if (sig == jobSignature && !newJob) return;
         jobSignature = sig;
+
+        // which lines just changed state (not on a new job: nothing "changed" there)
+        var changed = new List<(string id, bool nowMet)>();
+        if (newJob) lastPass.Clear();
+        foreach (var r in res.requirements)
+        {
+            if (lastPass.TryGetValue(r.id, out bool was) && was != r.pass) changed.Add((r.id, r.pass));
+            lastPass[r.id] = r.pass;
+        }
         if (built) BuildPanel();
+        if (panel != null && isActiveAndEnabled)
+            foreach (var (id, nowMet) in changed)
+            {
+                var row = FindDeep(panel, "Locate_" + id);
+                if (row != null) StartCoroutine(GlowRow(row, nowMet));
+            }
+    }
+
+    readonly Dictionary<string, bool> lastPass = new Dictionary<string, bool>();
+
+    static RectTransform FindDeep(Transform root, string name)
+    {
+        foreach (var t in root.GetComponentsInChildren<RectTransform>(true))
+            if (t.name == name) return t;
+        return null;
+    }
+
+    /// <summary>A line that just became met glows green, one that broke glows red,
+    /// with an accent bar at its left edge; both fade out in about a second.</summary>
+    static System.Collections.IEnumerator GlowRow(RectTransform row, bool good)
+    {
+        var c = good ? new Color(0.45f, 0.85f, 0.55f) : new Color(0.95f, 0.45f, 0.40f);
+        var glow = NewGlow(row, "Glow", Vector2.zero, Vector2.one);
+        var edge = NewGlow(row, "GlowEdge", Vector2.zero, new Vector2(0, 1));
+        edge.rectTransform.sizeDelta = new Vector2(4, 0);
+        edge.rectTransform.pivot = new Vector2(0, 0.5f);
+        const float dur = 1.3f;
+        for (float t = 0f; t < dur; t += Time.unscaledDeltaTime)
+        {
+            if (glow == null) yield break;
+            float k = t / dur;
+            float a = k < 0.15f ? k / 0.15f : 1f - (k - 0.15f) / 0.85f; // quick rise, slow fade
+            glow.color = new Color(c.r, c.g, c.b, 0.30f * a);
+            edge.color = new Color(c.r, c.g, c.b, a);
+            yield return null;
+        }
+        if (glow != null) Destroy(glow.gameObject);
+        if (edge != null) Destroy(edge.gameObject);
+    }
+
+    static Image NewGlow(RectTransform parent, string name, Vector2 min, Vector2 max)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(parent, false);
+        rt.anchorMin = min; rt.anchorMax = max;
+        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        var img = go.AddComponent<Image>();
+        img.raycastTarget = false;
+        img.color = Color.clear;
+        return img;
     }
 
     public void ClearCommission()
@@ -53,6 +113,7 @@ public partial class ClientBriefPanel
         jobBrief = null;
         jobResult = null;
         jobSignature = null;
+        lastPass.Clear();
         if (built) BuildPanel();
     }
 
