@@ -86,7 +86,7 @@ public class ClientNPC : MonoBehaviour
         bubbleCanvas.renderMode = RenderMode.WorldSpace;
         bubbleCanvas.sortingOrder = 60;
         var crt = (RectTransform)cgo.transform;
-        crt.sizeDelta = new Vector2(300, 80);
+        crt.sizeDelta = new Vector2(360, 80);
         crt.localScale = Vector3.one * 0.011f;
         var bg = new GameObject("Bg", typeof(RectTransform));
         bg.transform.SetParent(cgo.transform, false);
@@ -99,6 +99,9 @@ public class ClientNPC : MonoBehaviour
         trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = new Vector2(12, 6); trt.offsetMax = new Vector2(-12, -6);
         bubbleText = tgo.AddComponent<TextMeshProUGUI>();
         bubbleText.fontSize = 26;
+        bubbleText.enableAutoSizing = true;
+        bubbleText.fontSizeMin = 14;
+        bubbleText.fontSizeMax = 26;
         bubbleText.color = new Color(0.22f, 0.16f, 0.12f);
         bubbleText.alignment = TextAlignmentOptions.Center;
         cgo.SetActive(false);

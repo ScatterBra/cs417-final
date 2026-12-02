@@ -68,15 +68,15 @@ public class RoomOverlay : MonoBehaviour
             string state = problem ? "<color=#F08070>needs work</color>" : string.IsNullOrEmpty(room.type) ? "" : "<color=#8CE09E>ok</color>";
             var go = new GameObject("RoomLabel_" + room.id);
             go.transform.SetParent(transform, false);
-            go.transform.position = EvaluationService.Instance.WorldOf(level, room.heart) + Vector3.up * 1.9f;
+            go.transform.position = EvaluationService.Instance.WorldOf(level, room.heart) + Vector3.up * (grid.wallHeight + 1.6f); // above walls and roof
             var t = go.AddComponent<TextMeshPro>();
             t.text = $"<b>{name}</b>\n{room.area:0} m²  {state}";
-            t.fontSize = 3.2f;
+            t.fontSize = 5.5f;
             t.alignment = TextAlignmentOptions.Center;
             t.color = problem ? Bad : string.IsNullOrEmpty(room.type) ? Plain : Good;
             t.outlineWidth = 0.18f;
             t.outlineColor = new Color32(30, 24, 18, 255);
-            t.rectTransform.sizeDelta = new Vector2(8f, 2.5f);
+            t.rectTransform.sizeDelta = new Vector2(12f, 3.5f);
             t.textWrappingMode = TextWrappingModes.NoWrap;
             labels.Add(t);
         }
@@ -106,6 +106,16 @@ public class RoomOverlay : MonoBehaviour
         if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c); else mat.color = c;
         ring.GetComponent<Renderer>().sharedMaterial = mat;
         StartCoroutine(Pulse(ring.transform, mat, grid.cellSize));
+        // a beam up through the roof, so the spot is visible from the build camera
+        var beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        beam.name = "EvalBeam";
+        Destroy(beam.GetComponent<Collider>());
+        beam.transform.SetParent(transform, false);
+        float h = grid.wallHeight * 2f;
+        beam.transform.position = ring.transform.position + Vector3.up * h * 0.5f;
+        beam.transform.localScale = new Vector3(0.12f, h * 0.5f, 0.12f);
+        beam.GetComponent<Renderer>().sharedMaterial = mat;
+        Destroy(beam, 2.2f);
     }
 
     System.Collections.IEnumerator Pulse(Transform t, Material m, float size)
@@ -119,6 +129,7 @@ public class RoomOverlay : MonoBehaviour
             yield return null;
         }
         if (t != null) Destroy(t.gameObject);
+        yield return null;
         Destroy(m);
     }
 
@@ -160,23 +171,24 @@ public class RoomOverlay : MonoBehaviour
         cardRoom = room.id;
         var a = room.attributes;
         string Bar(float v) { int n = Mathf.RoundToInt(Mathf.Clamp(v, 0, 100) / 10f); return new string('|', n) + "<color=#5A5048>" + new string('|', 10 - n) + "</color>"; }
-        string L(string name, float v, string note = "") => $"{name,-14}<pos=44%>{Bar(v)}<pos=72%>{v:0}{note}\n";
+        string L(string name, float v, string note = "") => $"{name}<pos=36%>{Bar(v)}<pos=62%>{v:0}<size=13>{note}</size>\n";
         var sb = new System.Text.StringBuilder();
         sb.Append($"<b><size=22>{(string.IsNullOrEmpty(room.type) ? "Room (no use yet)" : room.label)}</size></b>\n");
         sb.Append(room.level == 0 ? "Ground floor" : "Floor " + (room.level + 1)).Append(room.reachable ? "" : "  <color=#F08070>not reachable</color>").Append("\n\n");
-        sb.Append($"{"Area",-14}<pos=72%>{a.area:0.#} m²\n");
+        sb.Append($"Area<pos=62%>{a.area:0.#} m²\n");
         sb.Append(L("Comfort", a.comfort, $"  ({a.comfortRaw} +{a.comfortPairBonus} pairs)"));
         sb.Append(L("Brightness", a.brightness, $"  ({a.exteriorWindows} win, {a.lamps} lamp)"));
         sb.Append(L("Privacy", a.privacy));
         sb.Append(L("Function", a.function));
         sb.Append(L("Accessibility", a.accessibility));
-        sb.Append(L("Noise", a.noise, "  (lower is better)"));
-        if (a.style >= 0) sb.Append(L("Style match", a.style)); else sb.Append("Style match<pos=72%>no preference\n");
+        sb.Append(L("Noise", a.noise, "  (low = quiet)"));
+        if (a.style >= 0) sb.Append(L("Style match", a.style)); else sb.Append("Style match<pos=62%>no preference\n");
         if (room.issues.Count > 0) sb.Append("\n<color=#F08070>").Append(string.Join("\n", room.issues)).Append("</color>");
         sb.Append("\n<size=13><color=#A89C8C>I on another room to switch, Esc to close</color></size>");
         cardText.text = sb.ToString();
-        cardText.ForceMeshUpdate();
-        card.sizeDelta = new Vector2(400, cardText.preferredHeight + 28);
+        const float cardWidth = 420f;
+        float textH = cardText.GetPreferredValues(cardText.text, cardWidth - 32f, 0f).y; // measure at the final width
+        card.sizeDelta = new Vector2(cardWidth, Mathf.Min(textH + 30f, 560f));
         card.gameObject.SetActive(true);
     }
 
@@ -211,6 +223,7 @@ public class RoomOverlay : MonoBehaviour
         cardText.fontSize = 16;
         cardText.color = new Color(0.92f, 0.89f, 0.84f);
         cardText.alignment = TextAlignmentOptions.TopLeft;
+        cardText.textWrappingMode = TextWrappingModes.NoWrap;
         cardText.raycastTarget = false;
     }
 }

@@ -88,7 +88,7 @@ public partial class ClientBriefPanel
 
         // status strip: the numbers the report will use
         y -= 6;
-        string sat = res.mustMet < res.mustTotal ? $"{res.satisfaction:0}" : $"{res.satisfaction:0} ({Preview(res)})";
+        string sat = res.mustMet < res.mustTotal ? $"{res.score}" : $"{res.score} ({Preview(res)})";
         var strip = NewText("Status", panel,
             $"<color=#F5A04D>MUST-HAVES</color> {res.mustMet}/{res.mustTotal}     <color=#F5A04D>WISHES</color> {res.prefMet}/{res.prefTotal}     <color=#F5A04D>SATISFACTION</color> {sat}",
             16, TitleColor, ref y, 26);
@@ -126,7 +126,10 @@ public partial class ClientBriefPanel
             foreach (var r in res.requirements) if (!r.MustHave) Row(content, r, ref ly, width);
         }
         float contentH = -ly;
-        float viewH = Mathf.Min(contentH, Mathf.Max(maxListHeight, 300f));
+        // the panel must end above the build toolbar: about 610 px from the top of the
+        // 720-high reference canvas, minus where the list starts and the ~150 px footer
+        float roomForList = 600f + panelOffset.y - (-listTop) - (string.IsNullOrEmpty(verdictText) ? 120f : 160f);
+        float viewH = Mathf.Min(contentH, Mathf.Clamp(roomForList, 110f, 300f));
         content.sizeDelta = new Vector2(0, contentH);
         viewport.offsetMin = new Vector2(0, listTop - viewH);
         viewport.offsetMax = new Vector2(0, listTop);
@@ -165,7 +168,7 @@ public partial class ClientBriefPanel
         nextLevelButton = FooterButton("NextLevelButton", "Next Level", 150, rowY, 130, ButtonColor * 2f,
             () => onNextLevel?.Invoke()).gameObject;
         y -= 4;
-        verdictLabel = NewText("Verdict", panel, "", 16, MetColor, ref y, 40);
+        verdictLabel = NewText("Verdict", panel, "", 16, MetColor, ref y, string.IsNullOrEmpty(verdictText) ? 4 : 40);
         verdictLabel.fontStyle = FontStyles.Italic;
         verdictLabel.alignment = TextAlignmentOptions.TopLeft;
         verdictLabel.raycastTarget = false;
@@ -176,7 +179,7 @@ public partial class ClientBriefPanel
     }
 
     static string Preview(CommissionResult r) =>
-        (r.satisfaction >= EvaluationConfig.Active.passThreshold ? EvaluationConfig.Active.RankFor(r.satisfaction).ToString() : "below pass");
+        (r.score >= EvaluationConfig.Active.passThreshold ? EvaluationConfig.Active.RankFor(r.score).ToString() : "below pass");
 
     void Section(RectTransform parent, string text, ref float y)
     {
@@ -248,6 +251,16 @@ public partial class ClientBriefPanel
         CloseModal();
         modal = NewUI(name, Canvas.transform);
         modal.anchorMin = Vector2.zero; modal.anchorMax = Vector2.one; modal.offsetMin = modal.offsetMax = Vector2.zero;
+        // its own canvas above every HUD layer, so nothing else can be clicked meanwhile
+        var mc = modal.gameObject.AddComponent<Canvas>();
+        mc.overrideSorting = true;
+        mc.sortingOrder = 500;
+        modal.gameObject.AddComponent<GraphicRaycaster>();
+        if (Canvas.renderMode == RenderMode.WorldSpace) // VR: the brief hangs in the world, rays must reach the dialog too
+        {
+            mc.worldCamera = Canvas.worldCamera;
+            modal.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>();
+        }
         modal.gameObject.AddComponent<Image>().color = new Color(0.05f, 0.04f, 0.03f, 0.55f); // swallows clicks
         var card = NewUI("Card", modal);
         card.anchorMin = card.anchorMax = card.pivot = new Vector2(0.5f, 0.5f);
@@ -292,8 +305,8 @@ public partial class ClientBriefPanel
         y -= 6;
         string body;
         if (preview.mustMet == preview.mustTotal)
-            body = $"All {preview.mustTotal} must-haves are met. Expected satisfaction <b>{preview.satisfaction:0}</b> "
-                 + $"({(preview.satisfaction >= EvaluationConfig.Active.passThreshold ? "rank " + EvaluationConfig.Active.RankFor(preview.satisfaction) : "below the pass mark of " + EvaluationConfig.Active.passThreshold)}).";
+            body = $"All {preview.mustTotal} must-haves are met. Expected satisfaction <b>{preview.score}</b> "
+                 + $"({(preview.score >= EvaluationConfig.Active.passThreshold ? "rank " + EvaluationConfig.Active.RankFor(preview.score) : "below the pass mark of " + EvaluationConfig.Active.passThreshold)}).";
         else
         {
             var first = preview.FirstFailedMustHave();
@@ -326,7 +339,7 @@ public partial class ClientBriefPanel
         var verdict = NewText("Verdict", card, res.passed ? "ACCEPTED" : "NOT ACCEPTED YET", 30,
             res.passed ? MetColor : new Color(0.95f, 0.55f, 0.50f), ref y, 44);
         verdict.fontStyle = FontStyles.Bold;
-        NewText("Satisfaction", card, $"Satisfaction {res.satisfaction:0} / 100     Must-haves {res.mustMet}/{res.mustTotal}     Wishes {res.prefMet}/{res.prefTotal}",
+        NewText("Satisfaction", card, $"Satisfaction {res.score} / 100     Must-haves {res.mustMet}/{res.mustTotal}     Wishes {res.prefMet}/{res.prefTotal}",
             16, TextColor, ref y, 26);
         float ry = top + 6;
         var rank = NewText("Rank", card, res.RankText, 64, res.passed ? Accent : SoftText, ref ry, 72);

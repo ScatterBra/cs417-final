@@ -347,6 +347,8 @@ public class ClientEvaluationTests
         Assert.AreEqual(res.mustTotal, res.mustMet);
         Assert.AreEqual(100f, res.breakdown.Sum(b => b.max), 0.01f, "weights normalise to 100");
         Assert.AreEqual(res.satisfaction, res.breakdown.Sum(b => b.earned), 0.01f);
+        Assert.AreEqual(EvaluationConfig.Active.RankFor(res.score), res.rank, "rank follows the score the player sees");
+        Assert.AreEqual(EvaluationConfig.Active.StarsFor(res.score), res.stars);
     }
 
     [Test]
@@ -437,6 +439,30 @@ public class ClientEvaluationTests
         var used = g.ComputeMaterialUse();
         Assert.LessOrEqual(used.wood, brief.wood, "wood"); Assert.LessOrEqual(used.plaster, brief.plaster, "plaster");
         Assert.LessOrEqual(used.glass, brief.glass, "glass"); Assert.LessOrEqual(used.tile, brief.roofTile, "roof tiles");
+    }
+
+    [Test]
+    public void A10c_TwoStoreyDreamHouse_PassesWithStairs()
+    {
+        kit.ReferenceTwoStorey();
+        var brief = StoryBrief(4);
+        var res = CommissionEvaluator.Evaluate(g, brief);
+        string report = $"sat {res.satisfaction:0.0} cost {res.cost} / {res.budget}\n"
+            + string.Join("\n", res.requirements.Select(r => (r.pass ? "  ok  " : "  FAIL ") + r.label + " | " + r.actual + " " + r.reason));
+        var space = new SpaceAnalysis(g);
+        foreach (var r in space.rooms)
+            report += $"\nroom {r.id} L{r.level} {r.Label} cells {r.cells.Count} hab {r.habitable} reach {r.reachable} furn {string.Join(",", r.furniture.Select(f => f.itemName))} strad {string.Join(",", r.straddling.Select(f => f.itemName))} doors {r.doors.Count}";
+        foreach (var s2 in space.stairs) report += $"\nstair entry {s2.entry} exit {s2.exit} clear {s2.entryClear}/{s2.exitClear} '{s2.problem}'";
+        for (int j = 26; j >= 4; j--) { report += "\n"; for (int i = 4; i < 58; i++) report += !space.Walkable(1, i, j) ? "#" : space.Reached(1, i, j) ? "." : "o"; }
+        foreach (var q in res.requirements.Where(r => !r.pass)) foreach (var p in q.problems) report += $"\nproblem L{p.level} {p.cell} {p.label}";
+        TestContext.WriteLine(report);
+        Assert.IsTrue(res.passed, report);
+        Assert.AreEqual(2, space.storeysUsed);
+        Assert.IsTrue(space.stairs.All(s => string.IsNullOrEmpty(s.problem)), "stairs usable");
+        Assert.IsTrue(space.rooms.Where(r => r.level == 1).All(r => r.reachable && r.habitable), "every upstairs room reachable and finished");
+        var used = g.ComputeMaterialUse();
+        Assert.LessOrEqual(used.wood, brief.wood); Assert.LessOrEqual(used.plaster, brief.plaster);
+        Assert.LessOrEqual(used.glass, brief.glass); Assert.LessOrEqual(used.tile, brief.roofTile);
     }
 
     [Test]

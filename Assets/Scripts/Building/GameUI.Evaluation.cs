@@ -100,8 +100,8 @@ public partial class GameUI
         }
         // 7: satisfaction moved a full rank
         var cfg = EvaluationConfig.Active;
-        if (cur.mustMet == cur.mustTotal && cfg.RankFor(cur.satisfaction) > cfg.RankFor(prev.satisfaction) && prev.mustMet == prev.mustTotal)
-            ShowToast($"Satisfaction {cur.satisfaction:0}: rank {cfg.RankFor(cur.satisfaction)} if you submit now");
+        if (cur.mustMet == cur.mustTotal && cfg.RankFor(cur.score) > cfg.RankFor(prev.score) && prev.mustMet == prev.mustTotal)
+            ShowToast($"Satisfaction {cur.score}: rank {cfg.RankFor(cur.score)} if you submit now");
     }
 
     /// <summary>One-time hint (stored in PlayerPrefs).</summary>
@@ -122,6 +122,19 @@ public partial class GameUI
         var spots = new List<EvalFocus>();
         foreach (var p in r.problems) if (p.valid) spots.Add(p);
         if (spots.Count == 0 && r.focus.valid) spots.Add(r.focus);
+        if (spots.Count == 0 && r.kind == RuleKind.RoomCount && eval.Live != null)
+        {
+            // the room doesn't exist yet: point at a finished room with no use, the likely candidate
+            foreach (var room in eval.Live.rooms)
+                if (room.habitable && string.IsNullOrEmpty(room.type))
+                {
+                    var f0 = EvalFocus.At(room.level, room.heart, room.id, "This room has no use yet");
+                    FocusOn(f0);
+                    if (RoomOverlay.Instance != null) RoomOverlay.Instance.Flash(f0, false);
+                    ShowToast("This room has no use yet. " + r.fix);
+                    return;
+                }
+        }
         if (spots.Count == 0)
         {
             ShowToast(r.pass ? r.label + " - done." : r.reason + (string.IsNullOrEmpty(r.fix) ? "" : " " + r.fix));

@@ -735,12 +735,12 @@ public static class CommissionEvaluator
             res.breakdown.Add(new ScoreLine { name = p.name, earned = got, max = max });
         }
         res.satisfaction = Mathf.Clamp(sat, 0f, 100f);
-        res.score = Mathf.RoundToInt(res.satisfaction);
+        res.score = Mathf.FloorToInt(res.satisfaction + 0.5f);  // the number players see; every verdict uses it
         res.maxScore = 100;
         bool mustOk = res.mustMet == res.mustTotal;
-        res.passed = mustOk && res.satisfaction >= cfg.passThreshold;
-        res.rank = !mustOk ? RoomRank.None : cfg.RankFor(res.satisfaction);
-        res.stars = res.passed ? cfg.StarsFor(res.satisfaction) : 0;
+        res.passed = mustOk && res.score >= cfg.passThreshold;
+        res.rank = !mustOk ? RoomRank.None : cfg.RankFor(res.score);
+        res.stars = res.passed ? cfg.StarsFor(res.score) : 0;
     }
 
     // ---------------------------------------------------------------- helpers

@@ -179,4 +179,30 @@ public class HouseKit
         }
     }
 
+
+    /// <summary>Dream House (level 4) on two storeys: living, kitchen, dining and bath
+    /// on the ground floor, stairs in the living room, three bedrooms upstairs.
+    /// Exercises stairs, the stairwell opening, floors-as-cover and the NPC climb.</summary>
+    public void ReferenceTwoStorey()
+    {
+        // ground floor (doors between rooms sit in the free south row, like Rows)
+        Room(2, 2, 6, 3); Room(8, 2, 3, 3); Room(11, 2, 3, 3); Room(2, 5, 3, 3);
+        Door(3, 2, 0); Door(8, 2, 1); Door(11, 2, 1); Door(4, 5, 0);
+        Window(6, 2, 0); Window(9, 2, 0); Window(12, 2, 0); Window(14, 3, 1); Window(3, 8, 0);
+        g.PlaceStair(5, 3, 0, 0);                       // climbs +X: (5,3)->(6,3), lands on (7,3) upstairs
+        Furnish(2, 3, 3, 2, 0, "Table", "Chair");       // keeps (4,4) free for the bathroom door
+        Furnish(5, 3, 3, 2, 0, "Sofa", "Chair");
+        Furnish(8, 2, 3, 3, 0, KitchenSet);
+        Furnish(11, 2, 3, 3, 0, DiningSet);
+        Furnish(2, 5, 3, 3, 0, BathSet);
+        // upstairs: A over the west part and the bathroom, B with the stairwell, C east
+        Room(2, 2, 3, 6, 1); Room(5, 2, 6, 3, 1); Room(11, 2, 3, 3, 1);
+        g.RemoveFloor(5, 3, 1); g.RemoveFloor(6, 3, 1);  // the stairwell stays open
+        Door(5, 4, 1, 1); Door(11, 2, 1, 1);
+        Window(2, 3, 1, 1); Window(3, 8, 0, 1); Window(8, 5, 0, 1); Window(14, 3, 1, 1); Window(12, 2, 0, 1);
+        Furnish(2, 2, 3, 6, 1, "Bed", "Chair", "Chair");
+        Furnish(8, 2, 3, 3, 1, "Bed");                  // keeps the landing (7,3) and the south row free
+        Furnish(11, 2, 3, 3, 1, "Bed", "Chair");
+        Roof(1);
+    }
 }

@@ -199,6 +199,7 @@ public partial class ClientBriefPanel : MonoBehaviour
         verdictText = text;
         verdictPassed = passed;
         canAdvance = passed && nextAvailable;
+        if (jobBrief != null && built) { BuildPanel(); return; } // the commission view sizes itself around the verdict
         ApplyVerdict();
     }
 

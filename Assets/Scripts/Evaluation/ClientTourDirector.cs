@@ -67,6 +67,9 @@ public class ClientTourDirector : MonoBehaviour
         routine = StartCoroutine(Tour(res, space));
     }
 
+    /// <summary>Skip the rest of the tour (Esc does the same).</summary>
+    public void Skip() { if (running) Finish(); }
+
     void Update()
     {
         if (!running) return;
