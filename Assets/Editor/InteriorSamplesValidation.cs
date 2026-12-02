@@ -5,13 +5,14 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 // Run without -quit, with graphics. Uses a unique save folder and clicks the real shared-scene UI.
 public static class InteriorSamplesValidation
 {
     const string RunKey = "UIKEA.Test.InteriorSamples";
-    static int stage;
+    static int stage, clearedFrame;
     static double deadline;
     static BuildManager builder;
     static string key;
@@ -51,13 +52,23 @@ public static class InteriorSamplesValidation
                 builder.saveSlot = Path.Combine(folder,"building_free");
                 Click("Btn_FREE BUILD");
                 builder.grid.ClearAll();
+                clearedFrame=Time.frameCount;
+                stage=-1;
+                return;
+            }
+            if (stage == -1)
+            {
+                // Destroyed opening-layout renderers disappear at the frame boundary.
+                if (Time.frameCount<=clearedFrame) return;
+                ValidateFurnitureModels(builder.grid);
+                builder.grid.ClearAll();
                 var chair = builder.grid.PlaceFurniture(builder.grid.FindItem("Chair"),4,4,0,0);
                 Check(chair != null, "target chair placed");
                 GameUI.Instance.ToggleCatalog();
                 Click("Btn_Samples");
                 Check(InteriorSamples.IsOpen && GameUI.InteriorModalOpen, "workbench reachable through furniture catalog with world input gated");
                 key = "UIKEA.Interior.SampleCase.v1."+builder.saveSlot;
-                stage++;
+                stage=1;
                 return;
             }
             if (stage == 1)
@@ -142,6 +153,60 @@ public static class InteriorSamplesValidation
         Check(!packed.Pack(packed.OnBench(1)) && packed.Valid(),"full finite case refuses an additional sample without losing it");
         var other = packed.At(1,0);
         Check(!packed.Place(packed.At(0,0),1,0) && packed.At(1,0)==other,"overlap rejection preserves both occupied cells");
+    }
+
+    static void ValidateFurnitureModels(GridSystem grid)
+    {
+        var layout = new[] { ("Bed",10,19), ("Wardrobe",19,19), ("Lamp",25,18),
+            ("Table",12,12), ("Chair",18,12), ("Sofa",22,12), ("ReadingBench",18,6) };
+        Bounds sceneBounds = default;
+        foreach (var (name,x,z) in layout)
+        {
+            var item = grid.FindItem(name);
+            Check(item.prefab!=null && PrefabUtility.IsPartOfPrefabAsset(item.prefab),name+" references a Unity prefab asset");
+            var piece = grid.PlaceFurniture(item,x,z,0,0);
+            Check(piece!=null,name+" placed through the grid");
+            var parts=piece.GetComponentsInChildren<MeshRenderer>();
+            Check(parts.Length>=3 && parts.All(p=>p.sharedMaterial!=null && p.GetComponent<Collider>()!=null),name+" has rendered and selectable model parts");
+            var bounds=parts[0].bounds;
+            foreach(var part in parts) bounds.Encapsulate(part.bounds);
+            var pos=piece.transform.position;
+            Check(bounds.min.x>=pos.x-item.size.x*.5f-.005f && bounds.max.x<=pos.x+item.size.x*.5f+.005f &&
+                bounds.min.z>=pos.z-item.size.z*.5f-.005f && bounds.max.z<=pos.z+item.size.z*.5f+.005f &&
+                bounds.min.y>=pos.y-.005f && bounds.max.y<=pos.y+item.size.y+.005f,name+" fits its saved catalog dimensions");
+            if(name==layout[0].Item1) sceneBounds=bounds;
+            else sceneBounds.Encapsulate(bounds);
+        }
+        if (Environment.GetEnvironmentVariable("UIKEA_SAMPLE_EVIDENCE")!="1") return;
+        var root=new GameObject("Furniture gallery proof",typeof(Camera));
+        var camera=root.GetComponent<Camera>();
+        camera.enabled=false;
+        camera.stereoTargetEye=StereoTargetEyeMask.None;
+        var urp=camera.GetUniversalAdditionalCameraData();
+        urp.allowXRRendering=false;
+        camera.orthographic=true;
+        camera.orthographicSize=3.2f;
+        camera.transform.position=sceneBounds.center+new Vector3(5f,4.5f,-7f);
+        camera.transform.LookAt(sceneBounds.center);
+        var texture=RenderTexture.GetTemporary(1100,720,24);
+        var prior=RenderTexture.active;
+        var pixels=new Texture2D(texture.width,texture.height,TextureFormat.RGB24,false);
+        try
+        {
+            camera.targetTexture=texture;
+            UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(camera,new UnityEngine.Rendering.Universal.UniversalRenderPipeline.SingleCameraRequest {destination=texture});
+            RenderTexture.active=texture;
+            pixels.ReadPixels(new Rect(0,0,texture.width,texture.height),0,0);
+            File.WriteAllBytes(Path.Combine("Logs","interior-furniture-gallery.png"),pixels.EncodeToPNG());
+        }
+        finally
+        {
+            camera.targetTexture=null;
+            RenderTexture.active=prior;
+            RenderTexture.ReleaseTemporary(texture);
+            UnityEngine.Object.Destroy(pixels);
+            UnityEngine.Object.Destroy(root);
+        }
     }
 
     static InteriorSampleCase Saved() => JsonUtility.FromJson<InteriorSampleCase>(PlayerPrefs.GetString(key));

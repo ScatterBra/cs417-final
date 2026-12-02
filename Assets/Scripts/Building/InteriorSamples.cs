@@ -20,7 +20,7 @@ public sealed class InteriorSamples : MonoBehaviour
     InteriorSampleCase contents;
     InteriorSampleCase.Sample selected;
     string storageKey, plotSlot;
-    TMP_Text supplies, hint, targetLabel, ghostName;
+    TMP_Text supplies, trayLabel, hint, targetLabel, ghostName;
     readonly TMP_Text[] recipes = new TMP_Text[8];
     readonly Image[] cells = new Image[15];
     readonly RectTransform[] tags = new RectTransform[15];
@@ -170,7 +170,7 @@ public sealed class InteriorSamples : MonoBehaviour
         sheet = Surface(overlay,"Upholstery workbench",Vector2.zero,new Vector2(1130,678),new Color(.105f,.13f,.15f,1));
         Label(sheet, "Finish workbench", 34, -307, 294, 440, 52);
         Button("Done", 479, 294, 112, 46, Close);
-        Label(sheet, "Supply tray", 23, -403, 238, 200, 35);
+        trayLabel = Label(sheet, "Supply tray", 21, -392, 238, 250, 35);
         Button("Restock tray", -110, 238, 160, 36, () => { contents.Restock(); Changed("Missing raw supplies refilled in available tray slots."); });
 
         var image = new GameObject("Physical supply tray", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
@@ -272,6 +272,7 @@ public sealed class InteriorSamples : MonoBehaviour
         string message = InteriorSampleCase.Patterns[sample.kind].name + " collected in your sample case.";
         Changed(message);
         ui.ShowToast(message);
+        FindFirstObjectByType<InteriorDecorationCatalog>()?.RefreshIfOpen();
     }
 
     List<FurniturePiece> Targets() => builder.grid.EnumerateFurniture().Where(p => p != null).ToList();
@@ -372,6 +373,14 @@ public sealed class InteriorSamples : MonoBehaviour
         else if (isTray && selected != null) ReturnSelected();
     }
 
+    internal void HoverTray(PointerEventData e)
+    {
+        var hit = e == null ? null : Hit(true,e);
+        if (hit == null) { trayLabel.text = "Supply tray"; return; }
+        var item = InteriorSampleCase.Patterns[hit.kind];
+        trayLabel.text = item.name + "  " + item.size.x + " x " + item.size.y;
+    }
+
     internal bool StartDrag(bool fromTray, PointerEventData e)
     {
         var hit = Hit(fromTray,e);
@@ -400,12 +409,15 @@ public sealed class InteriorSamples : MonoBehaviour
     }
 }
 
-public sealed class InteriorSamplePointer : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
+public sealed class InteriorSamplePointer : MonoBehaviour, IPointerClickHandler, IPointerMoveHandler, IPointerExitHandler,
+    IBeginDragHandler, IDragHandler, IEndDragHandler
 {
     InteriorSamples owner;
     bool tray, dragging;
     public void Init(InteriorSamples owner, bool tray) { this.owner = owner; this.tray = tray; }
     public void OnPointerClick(PointerEventData e) { if (!e.dragging) owner.Tap(tray,e); }
+    public void OnPointerMove(PointerEventData e) { if (tray && !dragging) owner.HoverTray(e); }
+    public void OnPointerExit(PointerEventData e) { if (tray) owner.HoverTray(null); }
     public void OnBeginDrag(PointerEventData e) { dragging = owner.StartDrag(tray,e); e.eligibleForClick = false; }
     public void OnDrag(PointerEventData e) { if (dragging) owner.Drag(e); }
     public void OnEndDrag(PointerEventData e) { if (dragging) owner.Drop(e); dragging = false; }

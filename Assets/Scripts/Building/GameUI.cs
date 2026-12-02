@@ -255,7 +255,9 @@ public partial class GameUI : MonoBehaviour
         if (bm == null) return;
         if (furniturePlacementHint != null)
         {
-            furniturePlacementHint.text = bm.FurniturePlacementHint;
+            string placement = bm.FurniturePlacementHint;
+            furniturePlacementHint.text = placement.Length == 0 && bm.SessionStarted && !MenuOpen && !InteriorModalOpen &&
+                Time.unscaledTime < showComfortUntil ? comfortNotice : placement;
             furnitureHintBackground.enabled = furniturePlacementHint.text.Length > 0;
         }
         if (bm.tool != BuildManager.Tool.Furniture) SetCatalogVisible(false);

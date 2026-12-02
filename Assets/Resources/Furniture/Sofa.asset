@@ -16,7 +16,7 @@ MonoBehaviour:
   size: {x: 1.75, y: 0.75, z: 0.75}
   color: {r: 0.85, g: 0.55, b: 0.35, a: 1}
   prefersWall: 1
-  prefab: {fileID: 0}
+  prefab: {fileID: 100000, guid: 8f817065b45f4adaa44ae710b87458f1, type: 3}
   price: 2500
   roomHint: living
   category: 2

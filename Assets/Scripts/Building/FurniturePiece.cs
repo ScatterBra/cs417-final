@@ -7,6 +7,7 @@ using UnityEngine;
 /// </summary>
 public enum FurnitureFinish { Original, Amber, Teal, Linen, Denim, Terracotta, Saddle, Mulberry, Oat, Rosewood, Slate }
 
+[RequireComponent(typeof(FurnitureComfort))]
 public class FurniturePiece : MonoBehaviour
 {
     public string itemName;

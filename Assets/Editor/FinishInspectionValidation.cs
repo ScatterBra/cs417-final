@@ -67,8 +67,30 @@ public static class FinishInspectionValidation
                 {
                     var canvas = GameObject.Find("GameCanvas").GetComponent<Canvas>();
                     bool enabled = canvas.enabled;
-                    try { canvas.enabled = true; AccessibilityPlayCheck.Capture(Path.Combine(output,"workbench")); }
-                    finally { canvas.enabled = enabled; }
+                    var head = Camera.main.transform;
+                    var previousPosition = head.position;
+                    var previousRotation = head.rotation;
+                    var worktop = kit.transform.TransformPoint(new Vector3(0,1.08f,0));
+                    try
+                    {
+                        canvas.enabled = true;
+                        AccessibilityPlayCheck.Capture(Path.Combine(output,"workbench-entry"));
+                        // Frame the real bench and all three handles as a player looking down at the worktop.
+                        head.position = kit.transform.TransformPoint(new Vector3(0,1.58f,-1.35f));
+                        head.LookAt(worktop);
+                        AccessibilityPlayCheck.Capture(Path.Combine(output,"workbench"));
+                    }
+                    finally { head.SetPositionAndRotation(previousPosition,previousRotation); canvas.enabled = enabled; }
+                    var walker = UnityEngine.Object.FindFirstObjectByType<WalkController>().WalkerTransform;
+                    foreach (var tool in kit.Tools)
+                    {
+                        var ray = tool.transform.position-head.position;
+                        var hits = Physics.RaycastAll(head.position,ray.normalized,ray.magnitude-.08f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                        foreach (var hit in hits)
+                            Require(hit.transform.IsChildOf(kit.transform) || hit.transform.IsChildOf(walker),
+                                tool.Type + " visibility from " + head.position + " to " + tool.transform.position + ", hit " + hit.transform.name + " at " + hit.point);
+                        Debug.Log("Clear sightline to " + tool.Type);
+                    }
                 }
                 Click("Btn_2 Lens");
                 Click("Btn_Use (R)");
@@ -121,7 +143,6 @@ public static class FinishInspectionValidation
             cameraObject.transform.SetParent(fixture.transform,false);
             var eye = cameraObject.AddComponent<Camera>();
             eye.enabled = false;
-            eye.stereoTargetEye = StereoTargetEyeMask.None;
             eye.GetUniversalAdditionalCameraData().allowXRRendering = false;
             eye.clearFlags = CameraClearFlags.SolidColor;
             eye.backgroundColor = Color.black;
@@ -178,6 +199,7 @@ public static class FinishInspectionValidation
             detail.SetActive(false);
 
             CheckLabels(kit,eye);
+            CheckNoren(fixture.transform,eye);
         }
         finally
         {
@@ -185,6 +207,59 @@ public static class FinishInspectionValidation
             UnityEngine.Object.DestroyImmediate(red);
             UnityEngine.Object.DestroyImmediate(blue);
         }
+    }
+
+    static void CheckNoren(Transform fixture, Camera eye)
+    {
+        var plot = new GameObject("Test window and curtain");
+        plot.transform.SetParent(fixture,false);
+        var grid = plot.AddComponent<GridSystem>();
+        var item = grid.FindItem("Noren");
+        Require(item != null && item.CatalogCategory == FurnitureCategory.Living && item.prefersWall,"Noren is an accessible Living catalog furnishing");
+        var piece = grid.PlaceFurniture(item,4,4,0,0);
+        Require(piece != null,"Noren placed through the furniture grid");
+        var breeze = piece.GetComponentInChildren<NorenBreeze>();
+        var fabric = breeze.transform.Find("Split linen").GetComponent<MeshRenderer>();
+        fabric.gameObject.layer = TargetLayer;
+        var block = new MaterialPropertyBlock();
+        breeze.Refresh();
+        fabric.GetPropertyBlock(block);
+        float still = block.GetFloat("_Flutter");
+        grid.TryGetCellAt(piece.transform.position,out int x,out int z);
+        grid.PlaceWall(x,z,0,0,WallOpening.Window);
+        breeze.Refresh();
+        fabric.GetPropertyBlock(block);
+        float draft = block.GetFloat("_Flutter");
+        Require(still > 0 && draft > 2 * still,"adjacent same-level window increases breeze from " + still + " to " + draft);
+        var center = fabric.bounds.center;
+        LookAt(eye,center + Vector3.back * 2.0f,center);
+        eye.cullingMask = 1 << TargetLayer;
+        eye.fieldOfView = 46;
+        var first = Read(eye,"noren-first");
+        block.SetFloat("_Phase",3.25f);
+        fabric.SetPropertyBlock(block);
+        var second = Read(eye,"noren-second");
+        int moving = ChangedPixels(first,second);
+        block.SetFloat("_Flutter",0);
+        fabric.SetPropertyBlock(block);
+        first = Read(eye,null);
+        block.SetFloat("_Phase",6.5f);
+        fabric.SetPropertyBlock(block);
+        int pinned = ChangedPixels(first,Read(eye,null));
+        Require(moving > 400 && pinned < moving / 4,"scrolling noise distorts the printed pattern (" + moving + " changed pixels, " + pinned + " with flutter disabled)");
+        grid.SetFurnitureFinish(piece,FurnitureFinish.Teal);
+        breeze.Refresh();
+        fabric.GetPropertyBlock(block);
+        Require(block.GetColor("_BaseColor").g > block.GetColor("_BaseColor").r && block.GetFloat("_Flutter") == draft,"piece-specific dye and window flutter coexist");
+        Read(eye,"noren-teal");
+    }
+
+    static int ChangedPixels(Color32[] a,Color32[] b)
+    {
+        int count = 0;
+        for (int i=0; i<a.Length; i++)
+            if (Mathf.Abs(a[i].r-b[i].r) + Mathf.Abs(a[i].g-b[i].g) + Mathf.Abs(a[i].b-b[i].b) > 65) count++;
+        return count;
     }
 
     static void CheckLabels(FinishInspectionKit kit, Camera eye)

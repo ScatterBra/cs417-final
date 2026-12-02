@@ -22,6 +22,9 @@ public sealed class FinishInspectionKit : MonoBehaviour
     TMP_Text hint;
     FinishInspectionTool desktop;
     bool enteredWalk;
+    bool movedWalker;
+    Vector3 previousFeet;
+    const float BenchDistance = 1.18f;
     float handAngle;
     float previousNear;
     Canvas briefCanvas;
@@ -55,15 +58,75 @@ public sealed class FinishInspectionKit : MonoBehaviour
         yield return null;
         if (!walk.Walking) { Close(); yield break; }
         var forward = Quaternion.Euler(0f, eye.transform.eulerAngles.y, 0f);
-        var pos = eye.transform.position + forward * Vector3.forward * .92f;
         var build = FindFirstObjectByType<BuildManager>();
-        pos.y = build != null && build.grid != null
-            ? build.grid.transform.position.y + build.grid.LevelBaseY(build.currentLevel)
-            : eye.transform.position.y - walk.eyeHeight;
+        if (build == null || build.grid == null) { Close(); yield break; }
+        var grid = build.grid;
+        int level = build.currentLevel;
+        Vector3 feet = eye.transform.position;
+        feet.y = grid.transform.position.y + grid.LevelBaseY(level);
+        Physics.SyncTransforms();
+        if (!FindClearSpace(grid,level,feet,forward,out var station))
+        {
+            ui.ShowToast("Make room for the finish bench on this floor.");
+            Close();
+            yield break;
+        }
+        previousFeet = walk.WalkerTransform.position;
+        if (VRModeManager.Active) previousFeet = new Vector3(feet.x,previousFeet.y,feet.z);
+        if ((station-feet).sqrMagnitude > .001f || enteredWalk)
+        {
+            MoveWalker(VRModeManager.Active ? station : station + Vector3.up * .02f);
+            movedWalker = true;
+        }
+        var pos = station + forward * Vector3.forward * BenchDistance;
         transform.SetPositionAndRotation(pos, forward);
         BuildBench();
         var canvas = GameObject.Find("GameCanvas");
         if (canvas != null) BuildHud(canvas.transform);
+    }
+
+    // Furnished rooms can have walls between the camera and the intended table.
+    // Prefer the player's current position, then the nearest unobstructed standing area.
+    bool FindClearSpace(GridSystem grid,int level,Vector3 desired,Quaternion facing,out Vector3 station)
+    {
+        var hits = new Collider[24];
+        bool RoomAt(Vector3 feet)
+        {
+            Vector3 bench = feet + facing * Vector3.forward * BenchDistance;
+            bool OnFloor(Vector3 p) => grid.TryGetCellAt(p,out int x,out int z) && (level == 0 || grid.HasFloor(x,z,level));
+            if (!OnFloor(feet) || !OnFloor(bench) || !OnFloor(bench+facing*Vector3.right*.62f) ||
+                !OnFloor(bench-facing*Vector3.right*.62f)) return false;
+            Vector3 center = (feet + bench) * .5f + Vector3.up * 1.08f;
+            int count = Physics.OverlapBoxNonAlloc(center,new Vector3(.92f,.78f,1.05f),hits,facing,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if (count == hits.Length) return false;
+            for (int i=0; i<count; i++)
+                if (!hits[i].transform.IsChildOf(walk.WalkerTransform)) return false;
+            return true;
+        }
+        station = desired;
+        if (RoomAt(desired)) return true;
+        float closest = float.PositiveInfinity;
+        for (int x=0; x<grid.width; x++)
+            for (int z=0; z<grid.height; z++)
+            {
+                var p = grid.transform.TransformPoint(new Vector3((x+.5f)*grid.cellSize,grid.LevelBaseY(level),(z+.5f)*grid.cellSize));
+                float distance = (p-desired).sqrMagnitude;
+                if (distance >= closest || !RoomAt(p)) continue;
+                closest = distance;
+                station = p;
+            }
+        return !float.IsInfinity(closest);
+    }
+
+    void MoveWalker(Vector3 feet)
+    {
+        if (VRModeManager.Active) { VRModeManager.Instance.BeginWalk(feet); return; }
+        var walker = walk.WalkerTransform;
+        var controller = walker.GetComponent<CharacterController>();
+        eye.transform.position += feet - walker.position;
+        controller.enabled = false;
+        walker.position = feet;
+        controller.enabled = true;
     }
 
     public void BuildBench()
@@ -262,6 +325,7 @@ public sealed class FinishInspectionKit : MonoBehaviour
     {
         if (active == this) active = null;
         if (enteredWalk && walk != null && walk.Walking) walk.ExitWalk();
+        else if (movedWalker && walk != null && walk.Walking) MoveWalker(previousFeet);
         gameObject.SetActive(false);
         Dispose(gameObject);
     }

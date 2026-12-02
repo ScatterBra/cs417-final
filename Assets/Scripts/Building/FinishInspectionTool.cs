@@ -42,7 +42,7 @@ public sealed class FinishInspectionTool : MonoBehaviour
         grab.movementType = XRGrabInteractable.MovementType.Kinematic;
         grab.throwOnDetach = false;
         grab.useDynamicAttach = true;
-        grab.selectEntered.AddListener(_ => { returnPending = false; kit.Describe(this); });
+        grab.selectEntered.AddListener(_ => { returnPending = false; nextCapture = 0; kit.Describe(this); });
         grab.selectExited.AddListener(_ => returnPending = true);
         grab.activated.AddListener(_ => Use());
         if (Window != null)
@@ -57,6 +57,7 @@ public sealed class FinishInspectionTool : MonoBehaviour
     {
         DesktopHeld = true;
         returnPending = false;
+        nextCapture = 0;
         kit.Describe(this);
     }
 
@@ -85,8 +86,10 @@ public sealed class FinishInspectionTool : MonoBehaviour
     internal void Tick(Camera eye)
     {
         if (returnPending && !HandHeld) Stow();
-        if (!HandHeld || Window == null || (Frozen && hasFrame) || Time.unscaledTime < nextCapture) return;
-        nextCapture = Time.unscaledTime + 1f / 18f;
+        if (Window == null || (Frozen && hasFrame) || Time.unscaledTime < nextCapture) return;
+        if (!HandHeld && Vector3.SqrMagnitude(Window.transform.position - eye.transform.position) > 4f) return;
+        float shelfInterval = Type == Kind.Mirror ? .85f : 1.1f;
+        nextCapture = Time.unscaledTime + (HandHeld ? 1f/18f : shelfInterval);
         Capture(eye);
     }
 
@@ -141,7 +144,6 @@ public sealed class FinishInspectionTool : MonoBehaviour
         cameraObject.transform.SetParent(kit.transform, false);
         optics = cameraObject.AddComponent<Camera>();
         optics.enabled = false;
-        optics.stereoTargetEye = StereoTargetEyeMask.None;
         optics.allowHDR = optics.allowMSAA = false;
         var data = optics.GetUniversalAdditionalCameraData();
         data.allowXRRendering = data.renderShadows = false;
