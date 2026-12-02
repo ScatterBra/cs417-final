@@ -63,6 +63,7 @@
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\Benchmark02.cs" />
     <Compile Include="Assets\Scripts\Building\GameUI.Inspect.cs" />
     <Compile Include="Assets\Scripts\Building\GridSystem.Platforms.cs" />
+    <Compile Include="Assets\Scripts\Building\GameUI.Milestones.cs" />
     <Compile Include="Assets\Scripts\Building\GridSystem.Stats.cs" />
     <Compile Include="Assets\Scripts\Building\GridSystem.Toon.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_ExampleScript_01.cs" />

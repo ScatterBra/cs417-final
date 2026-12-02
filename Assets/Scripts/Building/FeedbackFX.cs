@@ -417,7 +417,7 @@ public class FeedbackFX : MonoBehaviour
         return ps;
     }
 
-    static Material CreateDustMaterial()
+    internal static Material CreateDustMaterial()
     {
         var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
         if (shader == null) shader = Shader.Find("Sprites/Default");

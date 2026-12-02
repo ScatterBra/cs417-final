@@ -197,7 +197,7 @@ public partial class GameUI : MonoBehaviour
         resetBtn.GetComponent<Image>().color = Color.clear;
         // Brief holds the job's live checklist, score and the Submit button (story);
         // in free mode it opens the Client Brief panel's own client list
-        MakeIconButton(filePanel, "Brief", new Vector2(159f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
+        briefIconBtn = MakeIconButton(filePanel, "Brief", new Vector2(159f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
         MakeIconButton(filePanel, "Menu", new Vector2(265f, 0f), new Vector2(48f, 48f), OpenPause);
 
         BuildMissionPanels(root);
@@ -228,6 +228,7 @@ public partial class GameUI : MonoBehaviour
         brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f, 1f);
         brt.anchoredPosition = new Vector2(0f, -56f);
         BuildSuppliesLabel(dyn); // building supplies, under the budget
+        BuildMilestoneHud(dyn);  // tutorial progress scoreboard
 
         var hintPanel = MakePanel(dyn, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -146f), new Vector2(700f, 48f));
@@ -276,7 +277,9 @@ public partial class GameUI : MonoBehaviour
             {
                 int cost = bm.grid.ComputeTotalCost();
                 budgetText.text = "$ " + cost.ToString("N0") + " / " + mission.Current.budget.ToString("N0");
-                budgetText.color = cost > mission.Current.budget ? new Color(1f, 0.4f, 0.35f) : Color.white;
+                budgetText.color = cost > mission.Current.budget ? new Color(1f, 0.4f, 0.35f)
+                                 : cost >= mission.Current.budget * 0.85f ? new Color(1f, 0.76f, 0.4f) // running low
+                                 : Color.white;
             }
             else budgetText.text = "";
             UpdateSupplies(menuOpen);
@@ -284,6 +287,7 @@ public partial class GameUI : MonoBehaviour
         UpdateInspectPanel();
         UpdateJobBrief();
         UpdateHistory();
+        UpdateMilestones(); // scoreboard, ambient alerts, achievements, secret
 
         // free mode hides mission buttons
         bool story = mission != null && mission.HasBrief;
@@ -452,6 +456,16 @@ public partial class GameUI : MonoBehaviour
         return TMP_Settings.defaultFontAsset;
     }
 
+    /// <summary>Quit Option: leaves the game (stops play mode in the Editor).</summary>
+    static void QuitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
     void BuildMainMenu(Transform root)
     {
         // the panel Image itself is invisible but still swallows clicks;
@@ -482,12 +496,14 @@ public partial class GameUI : MonoBehaviour
 
         var storyBtn = MakePillButton(menuPanel, "STORY MODE", new Vector2(-500f, -20f), new Vector2(340f, 84f), () => SetLevelSelectVisible(true));
         var freeBtn = MakePillButton(menuPanel, "FREE BUILD", new Vector2(-500f, -150f), new Vector2(340f, 84f), () => StartSession(true));
+        var quitBtn = MakePillButton(menuPanel, "QUIT", new Vector2(-500f, -280f), new Vector2(340f, 84f), QuitGame);
         // hidden while the level select is up, so they don't show through its cards
         menuMainItems.Add(title.gameObject);
         menuMainItems.Add(storyBtn.gameObject);
         menuMainItems.Add(freeBtn.gameObject);
+        menuMainItems.Add(quitBtn.gameObject);
         BuildStudioMenu();
-        BuildLevelSelect(menuPanel);
+        BuildLevelSelect(menuPanel); // story levels, side by side
 
         StartCoroutine(CaptureMenuBackdrop());
     }

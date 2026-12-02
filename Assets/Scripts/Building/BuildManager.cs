@@ -278,6 +278,8 @@ public class BuildManager : MonoBehaviour
     /// <summary>The piece shown in the inspect panel (null = panel closed).</summary>
     public Component Inspected => inspected != null ? inspected : null; // Unity-null after erase
     public void CloseInspect() => inspected = null;
+    /// <summary>Counts every View-mode tap (the chimney secret listens for repeats).</summary>
+    public int InspectTaps { get; private set; }
 
     /// <summary>Nearest structural piece under the ray (null on ground, furniture, sky).</summary>
     static Component PickPiece(Ray ray)
@@ -804,7 +806,11 @@ public class BuildManager : MonoBehaviour
             floorDragging = false;
             if (!hasPendingStair) HideStairGhost();
             HideRoofGhost();
-            if (tapNow) inspected = PickPiece(vrPointer ? vrRay : cam.ScreenPointToRay(pointerPos));
+            if (tapNow)
+            {
+                inspected = PickPiece(vrPointer ? vrRay : cam.ScreenPointToRay(pointerPos));
+                InspectTaps++;
+            }
             if (Inspected != null) OutlineInspected();
             else if (!hasPendingFurn) HideGhost();
             return;
