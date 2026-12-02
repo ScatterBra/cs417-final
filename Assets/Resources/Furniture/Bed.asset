@@ -20,6 +20,10 @@ MonoBehaviour:
   price: 3000
   roomHint: bedroom
   category: 1
+  functionTags:
+  - sleep
+  styleTags:
+  - natural
   stats:
     comfort: 4
     utility: 2

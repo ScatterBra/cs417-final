@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 868c7c2c3b8884900ba70082bae83cf8, type: 3}
+  m_Name: Toilet
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureItem
+  displayName: Toilet
+  size: {x: 0.5, y: 0.8, z: 0.75}
+  color: {r: 0.93, g: 0.93, b: 0.9, a: 1}
+  prefersWall: 1
+  prefab: {fileID: 0}
+  price: 600
+  roomHint: bathroom
+  category: 5
+  functionTags:
+  - toilet
+  styleTags:
+  - modern
+  stats:
+    comfort: 1
+    utility: 4
+    design: 0
+    trendiness: 0
+  unlockXP: 0

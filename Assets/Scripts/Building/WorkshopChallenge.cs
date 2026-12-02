@@ -33,6 +33,12 @@ public class WorkshopChallenge
             budget = budget, maxLevels = floors, requireLayout = true, furnitureGoals = goals };
         brief.requiredRooms.Add(new RoomRequirement { type = roomType, count = roomCount });
         brief.special.Add("Meet your furniture targets, keep money left and score at least 60%.");
+        brief.commissionId = "workshop";
+        brief.requirements = new System.Collections.Generic.List<RequirementSpec>
+        {
+            new RequirementSpec { id = "rooms." + RoomTypes.Normalize(roomType), kind = nameof(RuleKind.RoomCount),
+                room = roomType, count = Mathf.Max(1, roomCount), mustHave = true },
+        };
         BriefGenerator.FillSupplies(brief, floors - 1);
         return brief;
     }

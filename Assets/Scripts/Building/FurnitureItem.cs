@@ -48,6 +48,13 @@ public class FurnitureItem : ScriptableObject
     public string roomHint;                           // room type this implies: bedroom/living/dining
     public FurnitureCategory category;                // catalog grouping, independent of room evaluation
 
+    [Header("Client evaluation")]
+    [Tooltip("What the piece lets people do in a room: sleep, cook, cold-storage, toilet, bathe, lounge, seat, chair, " +
+             "table, desk, books, crib, tea-table, floor-seat, light, storage, display. Empty = legacy defaults by asset name.")]
+    public string[] functionTags;
+    [Tooltip("Style words clients ask for: natural, modern, cozy, japanese.")]
+    public string[] styleTags;
+
     [Header("Story progression")]
     public FurnitureStats stats;
     [Min(0), Tooltip("Total career XP needed to buy this item in story mode. Zero makes it a starter.")]

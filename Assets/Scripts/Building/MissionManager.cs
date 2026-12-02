@@ -22,6 +22,12 @@ public class MissionManager : MonoBehaviour
         public string client;
         public bool tutorial;
         public FurnitureStats goals;
+        // Client evaluation (appended fields; absent in older catalogs = defaults)
+        public string id;
+        public string background;
+        public string[] style;
+        public int maxFloors;
+        public RequirementSpec[] requirements;
     }
 
     [Serializable] class Catalog { public LevelDef[] levels; }
@@ -33,6 +39,8 @@ public class MissionManager : MonoBehaviour
     public Brief Current { get; private set; }
     public int difficulty;
     public List<CheckResult> lastResults;
+    /// <summary>The frozen evaluation of the last Submit (report, client tour and payout read this one).</summary>
+    public CommissionResult LastResult { get; private set; }
     public int lastScore;
     public int lastMaxScore;
     public bool HasResult => lastResults != null;
@@ -58,6 +66,7 @@ public class MissionManager : MonoBehaviour
         public Brief brief;
         public bool passedEver;
         public int bestScore, bestMax;
+        public int bestRank, bestStars; // client evaluation v2; 0 in older saves
     }
 
     /// <summary>What the level-select card shows.</summary>
@@ -67,6 +76,7 @@ public class MissionManager : MonoBehaviour
         public bool passed;
         public string client;
         public int bestScore, bestMax;
+        public int bestRank, bestStars;
     }
 
     public bool IsWorkshop { get; private set; }
@@ -113,6 +123,8 @@ public class MissionManager : MonoBehaviour
             client = s.hasBrief && s.brief != null ? s.brief.persona : null,
             bestScore = s.bestScore,
             bestMax = s.bestMax,
+            bestRank = s.bestRank,
+            bestStars = s.bestStars,
         };
     }
 
@@ -143,8 +155,10 @@ public class MissionManager : MonoBehaviour
         difficulty = Levels[LevelIndex].difficulty;
         Current = null;
         lastResults = null;
+        LastResult = null;
         passedCurrent = false;
         bestScore = bestMax = 0;
+        bestRank = bestStars = 0;
         LastPassed = false;
         EarnedXP = 0;
         CareerXP = 0;
@@ -160,6 +174,8 @@ public class MissionManager : MonoBehaviour
             CareerXP += bestLevelXP;
             bestScore = s.bestScore;
             bestMax = s.bestMax;
+            bestRank = s.bestRank;
+            bestStars = s.bestStars;
             if (s.hasBrief) Current = s.brief;
             if (Current != null)
             {
@@ -169,6 +185,7 @@ public class MissionManager : MonoBehaviour
                     Current.budget = BriefGenerator.FirstJobBudget;
                 // briefs saved before building supplies existed get their stock now
                 if (!Current.HasSupplies) BriefGenerator.FillSupplies(Current, difficulty);
+                ApplyLevelDefinition(Current, Levels[LevelIndex], LevelIndex);
             }
         }
         if (Current == null) NewBrief();
@@ -190,7 +207,9 @@ public class MissionManager : MonoBehaviour
             Current.special = new List<string> { level.blurb };
         }
         if (level.budget > 0) Current.budget = level.budget;
+        ApplyLevelDefinition(Current, level, Mathf.Max(0, LevelIndex));
         lastResults = null;
+        LastResult = null;
         Persist();
         NotifyBackdrop();
     }
@@ -200,6 +219,7 @@ public class MissionManager : MonoBehaviour
         BeginSession(false);
         IsWorkshop = true;
         Current = challenge.CreateBrief();
+        LastResult = null;
         LastPassed = false;
         EarnedXP = 0;
         NotifyBackdrop();
@@ -212,20 +232,38 @@ public class MissionManager : MonoBehaviour
         if (cb != null) cb.GenerateForBrief(Current);
     }
 
+    /// <summary>Evaluate the plot as it is now and commit the result (legacy entry point).</summary>
     public void Submit()
     {
+        if (grid == null) grid = FindFirstObjectByType<GridSystem>();
+        if (grid == null || Current == null) { NewTrophies = 0; return; }
+        var res = CommissionEvaluator.Evaluate(grid, Current);
+        res.frozen = true;
+        Commit(res);
+    }
+
+    /// <summary>
+    /// Record a frozen evaluation as this job's result and pay out. The only
+    /// payout path: XP is the remaining budget / 100 (rounded up), and a replay
+    /// pays only what beats the level's best, so repeated submits, skipped or
+    /// replayed tours never pay twice.
+    /// </summary>
+    public void Commit(CommissionResult res)
+    {
         NewTrophies = 0;
-        if (grid == null || Current == null) return;
-        lastResults = RuleChecker.Check(grid, Current, out lastScore, out lastMaxScore);
-        LastPassed = lastMaxScore > 0 && lastScore >= lastMaxScore * 0.6f
-            && !lastResults.Exists(r => r.required && !r.pass);
+        if (grid == null) grid = FindFirstObjectByType<GridSystem>();
+        if (grid == null || Current == null || res == null) return;
+        res.frozen = true;
+        LastResult = res;
+        lastResults = CommissionEvaluator.ToCheckResults(res);
+        lastScore = res.score;
+        lastMaxScore = res.maxScore;
+        LastPassed = res.passed;
         passedCurrent |= LastPassed;
         EarnedXP = 0;
         if (LastPassed && StoryActive)
         {
-            int remaining = Current.budget - grid.ComputeTotalCost();
-            int reward = Mathf.CeilToInt(remaining / (float)BudgetPerXP);
-            EarnedXP = Mathf.Max(0, reward - bestLevelXP);
+            EarnedXP = RewardDelta(res.budget - res.cost, bestLevelXP);
             bestLevelXP += EarnedXP;
             CareerXP += EarnedXP;
         }
@@ -234,8 +272,54 @@ public class MissionManager : MonoBehaviour
             bestScore = lastScore;
             bestMax = lastMaxScore;
         }
+        if (LastPassed && (int)res.rank > bestRank) bestRank = (int)res.rank;
+        if (LastPassed && res.stars > bestStars) bestStars = res.stars;
         Persist();
         if (StoryActive && LastPassed) RecordTrophies();
+    }
+
+    int bestRank, bestStars;
+
+    /// <summary>XP a pass pays: remaining budget / 100 rounded up, minus what this
+    /// level already paid (replays only pay the improvement).</summary>
+    public static int RewardDelta(int remainingBudget, int alreadyPaid) =>
+        Mathf.Max(0, Mathf.CeilToInt(remainingBudget / (float)BudgetPerXP) - alreadyPaid);
+
+    /// <summary>Attach the authored client, requirements, budget, storey limit and
+    /// supplies of a story level to a brief (new or restored from an older save).</summary>
+    public static void ApplyLevelDefinition(Brief b, LevelDef def, int index)
+    {
+        if (b == null) return;
+        b.commissionId = !string.IsNullOrEmpty(def.id) ? def.id : "story." + index;
+        b.background = def.background;
+        b.styleTags = def.style ?? new string[0];
+        b.furnitureGoals = def.goals;
+        if (!string.IsNullOrEmpty(def.client))
+        {
+            b.persona = def.client;
+            b.title = def.name + " / " + def.client;
+        }
+        // flavour only: generated "wishes" from older saves are dropped, since
+        // anything that matters is a structured requirement now
+        if (def.requirements != null && def.requirements.Length > 0)
+            b.special = string.IsNullOrEmpty(def.blurb) ? new List<string>() : new List<string> { def.blurb };
+        if (def.budget > 0) b.budget = def.budget;
+        if (def.maxFloors > 0) b.maxLevels = def.maxFloors;
+        b.requirements = new List<RequirementSpec>();
+        if (def.requirements != null)
+            foreach (var r in def.requirements) if (r != null) b.requirements.Add(r.Clone());
+        // supplies scale with the rooms the client now asks for; never shrink a saved stock
+        int rooms = 0;
+        foreach (var r in b.requirements)
+            if (r.Kind == RuleKind.RoomCount) rooms += Mathf.Max(1, r.count);
+        if (rooms > 0)
+        {
+            int floors = Mathf.Max(1, b.maxLevels);
+            b.wood = Mathf.Max(b.wood, 120 + rooms * 40 + floors * 30);
+            b.plaster = Mathf.Max(b.plaster, 120 + rooms * 50 + floors * 30);
+            b.glass = Mathf.Max(b.glass, 20 + rooms * 6);
+            b.roofTile = Mathf.Max(b.roofTile, 90 + rooms * 30);
+        }
     }
 
     public string VerdictText()
@@ -243,8 +327,9 @@ public class MissionManager : MonoBehaviour
         if (!HasResult) return "";
         if (!LastPassed)
         {
-            var missing = lastResults.Find(r => r.required && !r.pass);
-            return missing != null ? missing.item + " (" + missing.detail + ")" : "Reach 60% on the house inspection.";
+            var missing = LastResult != null ? LastResult.FirstFailedMustHave() : null;
+            if (missing != null) return missing.label + ": " + (string.IsNullOrEmpty(missing.reason) ? missing.actual : missing.reason);
+            return $"The client is only {lastScore}% satisfied; {EvaluationConfig.Active.passThreshold:0}% is needed.";
         }
         if (IsWorkshop) return "Custom challenge completed.";
         float pct = lastMaxScore > 0 ? (float)lastScore / lastMaxScore : 0f;
@@ -260,13 +345,11 @@ public class MissionManager : MonoBehaviour
         Trophy previous = Trophies;
         Trophy earned = Trophy.FirstHome;
         if (lastScore >= lastMaxScore * 0.9f) earned |= Trophy.Excellence;
-        int remaining = Current.budget - grid.ComputeTotalCost();
+        int remaining = LastResult != null ? LastResult.budget - LastResult.cost : Current.budget - grid.ComputeTotalCost();
         if (remaining > 0 && remaining <= Current.budget / 100) earned |= Trophy.Budget;
-        var rooms = new List<RoomInfo>();
-        for (int floor = 0; floor < grid.maxLevels; floor++)
-            rooms.AddRange(RoomAnalyzer.AnalyzeLevel(grid, floor));
-        if (rooms.Count > 0 && rooms.TrueForAll(r => r.WindowsFacing("north") + r.WindowsFacing("south")
-            + r.WindowsFacing("east") + r.WindowsFacing("west") > 0)) earned |= Trophy.Daylight;
+        // every finished room has a window to the outside (interior windows don't count)
+        var rooms = LastResult != null ? LastResult.rooms.FindAll(r => r.habitable) : new List<RoomReport>();
+        if (rooms.Count > 0 && rooms.TrueForAll(r => r.attributes.exteriorWindows > 0)) earned |= Trophy.Daylight;
         bool all = true;
         for (int i = 1; i < Levels.Length; i++) all &= PeekLevel(i).passed;
         if (all) earned |= Trophy.AllClients;
@@ -283,6 +366,7 @@ public class MissionManager : MonoBehaviour
         {
             difficulty = difficulty, passedCurrent = passedCurrent, passedEver = passedCurrent,
             bestLevelXP = bestLevelXP, hasBrief = Current != null, brief = Current, bestScore = bestScore, bestMax = bestMax,
+            bestRank = bestRank, bestStars = bestStars,
         };
         File.WriteAllText(SavePathFor(LevelIndex), JsonUtility.ToJson(s, true));
     }
