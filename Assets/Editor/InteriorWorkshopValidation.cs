@@ -60,8 +60,8 @@ public static class InteriorWorkshopValidation
                     Click("Btn_FREE BUILD");
                     break;
                 case 1:
-                    if (!GameObject.Find("StudioWorkshop/Btn_Studio")) return;
-                    Click("StudioWorkshop/Btn_Studio");
+                    if (!GameObject.Find("StudioWorkshop/Btn_Furniture lessons")) return;
+                    Click("StudioWorkshop/Btn_Furniture lessons");
                     ClickWorkshopAction("Start workshop");
                     GameUI.Instance.ToggleCatalog(true);
                     Check(GameObject.Find("Quick_Chair") && GameObject.Find("Quick_Lamp") && !GameObject.Find("Btn_All"), "controller shortcut opens several items with full browser collapsed");

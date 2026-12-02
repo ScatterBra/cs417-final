@@ -93,7 +93,7 @@ public static class RoomAnalyzer
         if (!grid.TryGetWall(x, z, dir, level, out var wall)) return;
         if (wall.opening == WallOpening.Window)
             room.windowsByFacing[facing] = room.WindowsFacing(facing) + 1;
-        else if (wall.opening == WallOpening.Door)
+        else if (GridSystem.IsDoorLike(wall.opening)) // doors and sliding shoji
             room.doorCount++;
     }
 

@@ -5471,7 +5471,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -7.94297
+      value: -11.07
       objectReference: {fileID: 0}
     - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
       propertyPath: m_LocalPosition.y
@@ -15565,7 +15565,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3a0c9705d77b4920a555a4e2f7a6d81b, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InteriorDecorationCatalog
 --- !u!1 &1331641188
 GameObject:
@@ -23217,6 +23217,63 @@ MonoBehaviour:
   z: 8
   level: 1
   styleName: Wood
+--- !u!1001 &2002954872
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_Name
+      value: BrownSofa
+      objectReference: {fileID: 0}
+    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 6.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 8.7
+      objectReference: {fileID: 0}
+    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
 --- !u!1 &2008504566
 GameObject:
   m_ObjectHideFlags: 0
@@ -24861,63 +24918,6 @@ MonoBehaviour:
   z: 8
   level: 1
   styleName: Wood
---- !u!1001 &2002954872
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 6.2
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0.12
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 5.6
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 100000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_Name
-      value: BrownSofa
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

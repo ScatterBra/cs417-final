@@ -76,6 +76,7 @@ public static class AccessibilityPlayCheck
         var builder = UnityEngine.Object.FindAnyObjectByType<BuildManager>();
         var tool = builder.tool;
         bool clientVisible = client.Canvas.gameObject.activeSelf;
+        bool briefRequested = client.Visible;
         var browser = catalog.transform.Find("FurnitureCatalog");
         bool wasCatalogOpen = browser.gameObject.activeSelf;
         bool wasBrowserOpen = browser.Find("Browser").gameObject.activeSelf;
@@ -114,6 +115,7 @@ public static class AccessibilityPlayCheck
             catalog.SetVisible(true);
             Press(browser.gameObject, "Btn_Bedroom");
             client.Canvas.gameObject.SetActive(true);
+            client.SetVisible(true);
             var until = Time.realtimeSinceStartupAsDouble + .65;
             while (Time.realtimeSinceStartupAsDouble < until) yield return null;
             var card = browser.Find("Browser/Cards/Item_Bed");
@@ -163,6 +165,7 @@ public static class AccessibilityPlayCheck
                 Press(browser.gameObject, previousCategory);
                 catalog.SetVisible(wasCatalogOpen);
                 browser.Find("Browser").gameObject.SetActive(wasBrowserOpen);
+                client.SetVisible(briefRequested);
                 client.Canvas.gameObject.SetActive(clientVisible);
                 builder.SetTool(tool);
                 overlay.SetActive(originalOpen);

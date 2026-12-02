@@ -51,10 +51,6 @@ public partial class GameUI : MonoBehaviour
     RectTransform menuPanel;
     readonly List<GameObject> isoOnlyButtons = new List<GameObject>(); // RotL/RotR/Top: hidden in walk
     readonly List<GameObject> storyOnlyButtons = new List<GameObject>(); // Brief/Submit: hidden in free mode
-    RectTransform briefPanel;
-    TMP_Text briefText;
-    RectTransform resultPanel;
-    TMP_Text resultText;
     // normal = the un-selected tint: dark box for text tools, white for bare icons
     readonly List<(BuildManager.Tool tool, Image bg, Color normal)> toolButtons = new List<(BuildManager.Tool, Image, Color)>();
     readonly Dictionary<string, Sprite> iconCache = new Dictionary<string, Sprite>();
@@ -100,11 +96,13 @@ public partial class GameUI : MonoBehaviour
             (BuildManager.Tool.Window, "Window"),
             (BuildManager.Tool.Stair, "Stair"),
             (BuildManager.Tool.Roof, "Roof"),
+            (BuildManager.Tool.Pillar, "Pillar"),
+            (BuildManager.Tool.Balcony, "Balcony"),
             (BuildManager.Tool.Furniture, "Furn"),
             (BuildManager.Tool.Erase, "Erase"),
         };
         //底部工具栏bh：按钮高度，bw：按钮宽度，gap：按钮间距
-        const float bw = 88f, bh = 80f, gap = 10f;
+        const float bw = 100f, bh = 80f, gap = 10f; // 100 wide: fits "Balcony" in the mono face
         float total = tools.Length * bw + (tools.Length - 1) * gap;
         var bar = MakePanel(root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 25f), new Vector2(total + 24f, bh + 20f));
         for (int i = 0; i < tools.Length; i++)
@@ -113,15 +111,20 @@ public partial class GameUI : MonoBehaviour
             float x = -total * 0.5f + bw * 0.5f + i * (bw + gap);
             UnityEngine.Events.UnityAction onClick = () =>
             {
+                if (IsToolLocked(entry.tool)) { ShowLockedHint(entry.tool); return; } // tutorial gate
                 bm.SetTool(entry.tool);
                 if (entry.tool == BuildManager.Tool.Furniture) ToggleCatalog();
                 else SetCatalogVisible(false);
                 if (entry.tool == BuildManager.Tool.Floor) ToggleFloorStyles();
                 else SetFloorStylesVisible(false);
-                // per-kind style panels: wall / door / window each has its own catalog
-                if (entry.tool == BuildManager.Tool.Wall) TogglePanel(wallStylePanel); else HidePanel(wallStylePanel);
-                if (entry.tool == BuildManager.Tool.Door) TogglePanel(doorStylePanel); else HidePanel(doorStylePanel);
-                if (entry.tool == BuildManager.Tool.Window) TogglePanel(windowStylePanel); else HidePanel(windowStylePanel);
+                // per-kind style panels: wall / door / window each has its own catalog;
+                // the Wall and Door groups also show a variant row above it
+                if (lastVariant.TryGetValue(entry.tool, out var remembered)) bm.SetTool(remembered);
+                bool isGroup = entry.tool == BuildManager.Tool.Wall || entry.tool == BuildManager.Tool.Door
+                               || entry.tool == BuildManager.Tool.Window || entry.tool == BuildManager.Tool.Pillar
+                               || entry.tool == BuildManager.Tool.Balcony || entry.tool == BuildManager.Tool.Roof;
+                openGroup = isGroup && openGroup != entry.tool ? entry.tool : (BuildManager.Tool?)null;
+                ApplyGroupPanels();
             };
             // Erase has shipped icon art; the rest stay text boxes until theirs exists
             bool hasIcon = entry.tool == BuildManager.Tool.Erase;
@@ -136,6 +139,7 @@ public partial class GameUI : MonoBehaviour
         wallStylePanel = BuildKindStylePanel(root, bh, WallOpening.None);
         doorStylePanel = BuildKindStylePanel(root, bh, WallOpening.Door);
         windowStylePanel = BuildKindStylePanel(root, bh, WallOpening.Window);
+        BuildVariantPanels(root, bh);
 
         // ---- level switcher, right edge: bare icons, no panel box ----
         var lvPanel = MakeBar(root, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(104f, 240f));
@@ -183,20 +187,25 @@ public partial class GameUI : MonoBehaviour
 
         //最后一个参数是save/load面板高度
         //第二个Vector()：第一个负数是x轴偏移量，第二个负数是y轴偏移量
-        var filePanel = MakeBar(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -70f), new Vector2(536f, 76f));
-        MakeIconButton(filePanel, "Save", new Vector2(-212f, 0f), new Vector2(48f, 48f), () => bm.SaveGame());
-        // Load / Submit have no icon art yet: boxless text buttons keep the row uniform
-        var loadBtn = MakeButton(filePanel, "Load", new Vector2(-106f, 0f), new Vector2(92f, 56f), () => bm.LoadGame());
+        var filePanel = MakeBar(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -70f), new Vector2(642f, 76f));
+        MakeIconButton(filePanel, "Save", new Vector2(-265f, 0f), new Vector2(48f, 48f), () => bm.SaveGame());
+        // Load / Undo / Reset have no icon art yet: boxless text buttons keep the row uniform
+        var loadBtn = MakeButton(filePanel, "Load", new Vector2(-159f, 0f), new Vector2(92f, 56f), () => bm.LoadGame());
         loadBtn.GetComponent<Image>().color = Color.clear; // invisible, still the raycast target
-        var briefBtn = MakeIconButton(filePanel, "Brief", new Vector2(0f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
-        var submitBtn = MakeButton(filePanel, "Submit", new Vector2(106f, 0f), new Vector2(92f, 56f), SubmitMission);
-        submitBtn.GetComponent<Image>().color = Color.clear;
-        storyOnlyButtons.Add(briefBtn.gameObject);
-        storyOnlyButtons.Add(submitBtn.gameObject);
-        MakeIconButton(filePanel, "Menu", new Vector2(212f, 0f), new Vector2(48f, 48f), ReturnToMenu);
+        var undoBtn = MakeButton(filePanel, "Undo", new Vector2(-53f, 0f), new Vector2(92f, 56f), ToggleHistory); // history list; Ctrl+Z undoes one step
+        undoBtn.GetComponent<Image>().color = Color.clear;
+        var resetBtn = MakeButton(filePanel, "Reset", new Vector2(53f, 0f), new Vector2(92f, 56f), () => SetResetDialogVisible(true));
+        resetBtn.GetComponent<Image>().color = Color.clear;
+        // Brief holds the job's live checklist, score and the Submit button (story);
+        // in free mode it opens the Client Brief panel's own client list
+        briefIconBtn = MakeIconButton(filePanel, "Brief", new Vector2(159f, 0f), new Vector2(48f, 48f), ToggleBriefPanel);
+        MakeIconButton(filePanel, "Menu", new Vector2(265f, 0f), new Vector2(48f, 48f), OpenPause);
 
-        BuildRecoveryControls(root, filePanel);
         BuildMissionPanels(root);
+        BuildInspectPanel(root); // View-mode piece stats
+        BuildResetDialog(root); // above the HUD, below the main menu
+        BuildTutorialCard(root);
+        BuildHistoryPanel(root); // Undo history list
         BuildMainMenu(root); // draws on top of every static panel
 
         // ---- dynamic layer: nested canvas for the high-frequency labels
@@ -219,6 +228,8 @@ public partial class GameUI : MonoBehaviour
         var brt = (RectTransform)budgetText.transform;
         brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f, 1f);
         brt.anchoredPosition = new Vector2(0f, -56f);
+        BuildSuppliesLabel(dyn); // building supplies, under the budget
+        BuildMilestoneHud(dyn);  // tutorial progress scoreboard
 
         var hintPanel = MakePanel(dyn, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -146f), new Vector2(700f, 48f));
@@ -228,12 +239,8 @@ public partial class GameUI : MonoBehaviour
         furniturePlacementHint = MakeLabel(hintPanel, "", 22, Vector2.zero, new Vector2(680f, 44f));
         furniturePlacementHint.raycastTarget = false;
 
-        // ---- toast + drag-size label ----
-        toastText = MakeLabel(dyn, "", 28, Vector2.zero, new Vector2(600f, 40f));
-        toastText.raycastTarget = false;
-        var toastRt = (RectTransform)toastText.transform;
-        toastRt.anchorMin = toastRt.anchorMax = toastRt.pivot = new Vector2(0.5f, 1f);
-        toastRt.anchoredPosition = new Vector2(0f, -20f);
+        // ---- toast: centred capsule in the menu's pill style + drag-size label ----
+        BuildToast(dyn);
 
         dragLabel = MakeLabel(dyn, "", 30, Vector2.zero, new Vector2(240f, 40f));
         dragLabel.raycastTarget = false;
@@ -253,30 +260,39 @@ public partial class GameUI : MonoBehaviour
         }
         if (bm.tool != BuildManager.Tool.Furniture) SetCatalogVisible(false);
         foreach (var (tool, bg, normal) in toolButtons)
-            bg.color = bm.tool == tool ? AccentColor : normal;
+            bg.color = ToolbarGroupOf(bm.tool) == tool ? AccentColor : normal;
+        foreach (var (tool, bg) in variantButtons)
+            bg.color = bm.tool == tool ? AccentColor : ButtonColor;
+        UpdateTutorial(); // after the tints: greys out locked tools, pops first-use cards
         if (overviewBtnBg != null)
             overviewBtnBg.color = bm.OverviewOn ? AccentColor : Color.white;
         if (levelLabel != null && bm.grid != null)
             levelLabel.text = (bm.currentLevel + 1) + "/" + bm.grid.maxLevels;
-        if (toastText != null && Time.unscaledTime > toastUntil)
-            toastText.text = "";
+        UpdateToast();
         if (dragLabel != null)
             dragLabel.text = bm.DraggingRect ? bm.DragRect.width + " x " + bm.DragRect.height : "";
         if (budgetText != null)
         {
             // the dynamic canvas draws above the main menu, so blank it there
             bool menuOpen = menuPanel != null && menuPanel.gameObject.activeSelf;
-            if (!menuOpen && mission != null && mission.StoryActive && mission.Current != null && bm.grid != null)
+            if (!menuOpen && mission != null && mission.HasBrief && mission.Current != null && bm.grid != null)
             {
                 int cost = bm.grid.ComputeTotalCost();
                 budgetText.text = "$ " + cost.ToString("N0") + " / " + mission.Current.budget.ToString("N0");
-                budgetText.color = cost > mission.Current.budget ? new Color(1f, 0.4f, 0.35f) : Color.white;
+                budgetText.color = cost > mission.Current.budget ? new Color(1f, 0.4f, 0.35f)
+                                 : cost >= mission.Current.budget * 0.85f ? new Color(1f, 0.76f, 0.4f) // running low
+                                 : Color.white;
             }
             else budgetText.text = "";
+            UpdateSupplies(menuOpen);
         }
+        UpdateInspectPanel();
+        UpdateJobBrief();
+        UpdateHistory();
+        UpdateMilestones(); // scoreboard, ambient alerts, achievements, secret
 
         // free mode hides mission buttons
-        bool story = mission != null && mission.StoryActive;
+        bool story = mission != null && mission.HasBrief;
         foreach (var go in storyOnlyButtons)
             if (go.activeSelf != story) go.SetActive(story);
 
@@ -292,11 +308,140 @@ public partial class GameUI : MonoBehaviour
             placePanelRt.gameObject.SetActive(showPlace);
     }
 
+    // ---- restart option (TDD 1l) ------------------------------------------------
+
+    RectTransform resetDialog;
+
+    /// <summary>"Restart this plot?" confirmation: a dimmed full-screen blocker
+    /// (so no click reaches the build plane) with a centred panel.</summary>
+    void BuildResetDialog(Transform root)
+    {
+        var dimGo = new GameObject("ResetDialog", typeof(RectTransform), typeof(Image));
+        dimGo.transform.SetParent(root, false);
+        resetDialog = (RectTransform)dimGo.transform;
+        resetDialog.anchorMin = Vector2.zero;
+        resetDialog.anchorMax = Vector2.one;
+        resetDialog.offsetMin = resetDialog.offsetMax = Vector2.zero;
+        dimGo.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f); // also eats clicks
+
+        var panel = MakePanel(resetDialog, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(640f, 292f));
+        panel.GetComponent<Image>().color = new Color(PanelColor.r, PanelColor.g, PanelColor.b, 0.94f);
+
+        var title = MakeLabel(panel, "Reset this plot?", 32, new Vector2(0f, 88f), new Vector2(500f, 44f));
+        title.fontStyle = FontStyles.Bold;
+        var body = MakeLabel(panel,
+            "Restore start brings back the layout you opened this session with. Clear plot removes all pieces. Both keep your manual save.",
+            21, new Vector2(0f, 14f), new Vector2(578f, 105f), fontSerif);
+        body.lineSpacing = 6f;
+
+        MakeButton(panel, "Cancel", new Vector2(-202f, -88f), new Vector2(174f, 56f), () => SetResetDialogVisible(false));
+        BuildRecoveryControl(panel);
+        var clearBtn = MakeButton(panel, "Clear plot", new Vector2(202f, -88f), new Vector2(182f, 56f), () =>
+        {
+            SetResetDialogVisible(false);
+            bm.ResetPlot();
+            if (mission != null && mission.IsTutorial) ResetTutorialProgress(); // replay the tutorial from the start
+        });
+        clearBtn.GetComponent<Image>().color = new Color(0.78f, 0.30f, 0.26f, 0.95f); // destructive: red, not the orange accent
+
+        dimGo.SetActive(false);
+    }
+
+    void SetResetDialogVisible(bool on)
+    {
+        if (resetDialog == null) return;
+        resetDialog.gameObject.SetActive(on);
+        if (on) resetDialog.SetAsLastSibling();
+    }
+
+    // ---- toast ---------------------------------------------------------------
+
+    RectTransform toastPanel;
+    CanvasGroup toastGroup;
+    float toastShownAt;
+    const float ToastMaxTextWidth = 820f, ToastPadX = 34f, ToastPadY = 18f;
+    const float ToastFadeIn = 0.14f, ToastFadeOut = 0.3f;
+
+    /// <summary>Message capsule at screen centre: dark frosted fill + thin white
+    /// outline (same capsule as the main-menu buttons), sized to its text.</summary>
+    void BuildToast(Transform parent)
+    {
+        var go = new GameObject("Toast", typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+        go.transform.SetParent(parent, false);
+        toastPanel = (RectTransform)go.transform;
+        toastPanel.anchorMin = toastPanel.anchorMax = toastPanel.pivot = new Vector2(0.5f, 0.5f);
+        toastPanel.anchoredPosition = new Vector2(0f, 60f);
+        toastGroup = go.GetComponent<CanvasGroup>();
+        toastGroup.alpha = 0f;
+        toastGroup.blocksRaycasts = false;
+        toastGroup.interactable = false;
+
+        var bg = go.GetComponent<Image>();
+        bg.sprite = PillSprite(false);
+        bg.type = Image.Type.Sliced;
+        bg.pixelsPerUnitMultiplier = 1.6f; // tighter corners than the tall menu pills
+        bg.color = new Color(PanelColor.r, PanelColor.g, PanelColor.b, 0.88f);
+        bg.raycastTarget = false;
+
+        var oGo = new GameObject("Outline", typeof(Image));
+        oGo.transform.SetParent(go.transform, false);
+        var ol = oGo.GetComponent<Image>();
+        ol.sprite = PillSprite(true);
+        ol.type = Image.Type.Sliced;
+        ol.pixelsPerUnitMultiplier = 1.6f;
+        ol.color = new Color(1f, 1f, 1f, 0.55f);
+        ol.raycastTarget = false;
+        var ort = (RectTransform)oGo.transform;
+        ort.anchorMin = Vector2.zero;
+        ort.anchorMax = Vector2.one;
+        ort.offsetMin = ort.offsetMax = Vector2.zero;
+
+        toastText = MakeLabel(go.transform, "", 24, Vector2.zero, new Vector2(ToastMaxTextWidth, 40f));
+        toastText.raycastTarget = false;
+        toastText.textWrappingMode = TextWrappingModes.Normal;
+        toastText.lineSpacing = 8f;
+
+        go.SetActive(false);
+    }
+
     public void ShowToast(string msg)
     {
-        if (toastText == null) return;
+        if (toastText == null || toastPanel == null || string.IsNullOrEmpty(msg)) return;
+        bool alreadyUp = toastPanel.gameObject.activeSelf && toastGroup.alpha > 0.5f;
+        toastPanel.gameObject.SetActive(true); // measure while active
         toastText.text = msg;
-        toastUntil = Time.unscaledTime + 2f;
+
+        // fit the capsule to the text: one line when it fits, wrapped otherwise
+        Vector2 pref = toastText.GetPreferredValues(msg, ToastMaxTextWidth, 0f);
+        float w = Mathf.Min(pref.x, ToastMaxTextWidth);
+        float h = toastText.GetPreferredValues(msg, w, 0f).y;
+        ((RectTransform)toastText.transform).sizeDelta = new Vector2(w, h);
+        toastPanel.sizeDelta = new Vector2(w + ToastPadX * 2f, Mathf.Max(h + ToastPadY * 2f, 56f));
+
+        // longer messages (the "why + how to fix" ones) stay up longer
+        float hold = Mathf.Clamp(1.6f + msg.Length * 0.035f, 2f, 6f);
+        toastShownAt = alreadyUp ? Time.unscaledTime - ToastFadeIn : Time.unscaledTime; // no re-pop when replacing
+        toastUntil = Time.unscaledTime + hold;
+        toastPanel.SetAsLastSibling();
+    }
+
+    void UpdateToast()
+    {
+        if (toastPanel == null || !toastPanel.gameObject.activeSelf) return;
+        float now = Time.unscaledTime;
+        float tIn = Mathf.Clamp01((now - toastShownAt) / ToastFadeIn);
+        float tOut = Mathf.Clamp01((now - toastUntil) / ToastFadeOut);
+        if (tOut >= 1f)
+        {
+            toastGroup.alpha = 0f;
+            toastPanel.gameObject.SetActive(false);
+            return;
+        }
+        toastGroup.alpha = Mathf.Min(tIn, 1f - tOut);
+        // small pop on arrival (ease-out-back), gentle sink while fading
+        float c = 1.70158f, u = tIn - 1f;
+        float pop = 1f + (c + 1f) * u * u * u + c * u * u;
+        toastPanel.localScale = Vector3.one * Mathf.LerpUnclamped(0.9f, 1f, pop) * (1f - 0.04f * tOut);
     }
 
     static TMP_FontAsset LoadFontAsset(string sdfName, string sourceName)
@@ -311,6 +456,16 @@ public partial class GameUI : MonoBehaviour
         var bundled = Resources.Load<Font>("Fonts/" + sourceName);
         if (bundled != null) return TMP_FontAsset.CreateFontAsset(bundled);
         return TMP_Settings.defaultFontAsset;
+    }
+
+    /// <summary>Quit Option: leaves the game (stops play mode in the Editor).</summary>
+    static void QuitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     void BuildMainMenu(Transform root)
@@ -341,8 +496,16 @@ public partial class GameUI : MonoBehaviour
         var title = MakeLabel(menuPanel, "Concrete Heart", 60, new Vector2(-400f, 150f), new Vector2(800f, 90f));
         title.fontStyle = FontStyles.Bold;
 
-        MakePillButton(menuPanel, "STORY MODE", new Vector2(-500f, -20f), new Vector2(340f, 84f), () => StartSession(false));
-        MakePillButton(menuPanel, "FREE BUILD", new Vector2(-500f, -150f), new Vector2(340f, 84f), () => StartSession(true));
+        var storyBtn = MakePillButton(menuPanel, "STORY MODE", new Vector2(-500f, -20f), new Vector2(340f, 84f), () => SetLevelSelectVisible(true));
+        var freeBtn = MakePillButton(menuPanel, "FREE BUILD", new Vector2(-500f, -150f), new Vector2(340f, 84f), () => StartSession(true));
+        var quitBtn = MakePillButton(menuPanel, "QUIT", new Vector2(-500f, -280f), new Vector2(340f, 84f), QuitGame);
+        // hidden while the level select is up, so they don't show through its cards
+        menuMainItems.Add(title.gameObject);
+        menuMainItems.Add(storyBtn.gameObject);
+        menuMainItems.Add(freeBtn.gameObject);
+        menuMainItems.Add(quitBtn.gameObject);
+        BuildStudioMenu();
+        BuildLevelSelect(menuPanel); // story levels, side by side
 
         StartCoroutine(CaptureMenuBackdrop());
     }
@@ -361,6 +524,7 @@ public partial class GameUI : MonoBehaviour
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = anchoredPos;
         rt.sizeDelta = size;
+        go.GetComponent<Button>().onClick.AddListener(() => studioAudio?.Tap());
         go.GetComponent<Button>().onClick.AddListener(onClick);
 
         var oGo = new GameObject("Outline", typeof(Image));
@@ -419,6 +583,8 @@ public partial class GameUI : MonoBehaviour
     /// No custom shader involved, so it works under URP + Screen Space Overlay.</summary>
     System.Collections.IEnumerator CaptureMenuBackdrop()
     {
+        // Batch Play Mode has no end-of-frame presentation event.
+        if (Application.isBatchMode) yield break;
         rootCanvas.enabled = false; // this frame renders scene-only
         yield return new WaitForEndOfFrame();
         int w = Mathf.Max(Screen.width, 16), h = Mathf.Max(Screen.height, 16);
@@ -460,37 +626,33 @@ public partial class GameUI : MonoBehaviour
 
     void ReturnToMenu()
     {
-        CloseRecoveryPrompt();
+        SetResetDialogVisible(false);
         if (walkCtrl != null && walkCtrl.Walking) walkCtrl.Toggle();
         if (bm != null) bm.EndSession();
-        if (briefPanel != null) briefPanel.gameObject.SetActive(false);
-        if (resultPanel != null) resultPanel.gameObject.SetActive(false);
+        ShowBrief(false);
         SetCatalogVisible(false);
         SetFloorStylesVisible(false);
-        HidePanel(wallStylePanel);
-        HidePanel(doorStylePanel);
-        HidePanel(windowStylePanel);
+        SetHistoryVisible(false);
+        openGroup = null;
+        ApplyGroupPanels(); // hides wall / door / window style panels and variant rows
         menuPanel.gameObject.SetActive(true);
         StartCoroutine(CaptureMenuBackdrop()); // re-blur: the scene has changed
     }
 
     void BuildMissionPanels(Transform root)
     {
-        briefPanel = MakePanel(root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(540f, 420f));
-        briefText = MakeScrollText(briefPanel, new Vector2(0f, 24f), new Vector2(490f, 330f), 25f, fontSerif);
-        MakeButton(briefPanel, "Close", new Vector2(0f, -176f), new Vector2(130f, 48f), () => briefPanel.gameObject.SetActive(false), fontSerif);
-        briefPanel.gameObject.SetActive(false);
-
-        resultPanel = MakePanel(root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(580f, 480f));
-        resultText = MakeScrollText(resultPanel, new Vector2(0f, 26f), new Vector2(530f, 380f), 23f, fontSerif);
-        MakeButton(resultPanel, "Next Job", new Vector2(-74f, -206f), new Vector2(132f, 48f), () =>
-        {
-            mission.NewBrief();
-            resultPanel.gameObject.SetActive(false);
-            ToggleBriefPanel();
-        }, fontSerif);
-        MakeButton(resultPanel, "Close", new Vector2(74f, -206f), new Vector2(132f, 48f), () => resultPanel.gameObject.SetActive(false), fontSerif);
-        resultPanel.gameObject.SetActive(false);
+        // The brief uses the Client Brief panel (Ziyang's UI), opened from the Brief
+        // button and hung just under the top-left button row.
+        clientBrief = FindAnyObjectByType<ClientBriefPanel>();
+        if (clientBrief == null)
+            clientBrief = new GameObject("ClientEvaluationRoot").AddComponent<ClientBriefPanel>();
+        clientBrief.Build();
+        clientBrief.panelSize = new Vector2(560f, 240f); // job lines are longer than the sample checklist
+        clientBrief.SetPlacement(new Vector2(0f, 1f), new Vector2(20f, -122f)); // its canvas is 1280x720-referenced
+        clientBrief.SetVisible(false);
+        // Submit and the result (score, verdict, Next Level) live inside the brief
+        clientBrief.onSubmit = SubmitMission;
+        clientBrief.onNextLevel = GoToNextLevel;
     }
 
     /// <summary>Masked, vertically scrollable text area: long briefs/verdicts
@@ -527,62 +689,101 @@ public partial class GameUI : MonoBehaviour
     static void ScrollToTop(TMP_Text t) =>
         ((RectTransform)t.transform).anchoredPosition = new Vector2(0f, -8f);
 
-    void ToggleBriefPanel()
+    ClientBriefPanel clientBrief;
+
+    void ToggleBriefPanel() => ShowBrief(clientBrief == null || !clientBrief.Visible);
+
+    /// <summary>Open/close the merged brief. Story mode shows the current job;
+    /// free mode shows the Client Brief panel's own client list.</summary>
+    void ShowBrief(bool show)
     {
-        if (briefPanel == null || mission == null || mission.Current == null) return;
-        bool show = !briefPanel.gameObject.activeSelf;
+        if (clientBrief == null) return;
         if (show)
         {
-            briefText.text = BriefToText(mission.Current);
-            ScrollToTop(briefText);
+            bool story = mission != null && mission.HasBrief && mission.Current != null;
+            if (story) RefreshJobBrief(); else clientBrief.ClearExternalBrief();
+            if (historyPanel != null) historyPanel.gameObject.SetActive(false); // same corner as the history
         }
-        briefPanel.gameObject.SetActive(show);
-        if (show && resultPanel != null) resultPanel.gameObject.SetActive(false);
+        clientBrief.SetVisible(show);
     }
 
-    string BriefToText(Brief b)
+    float briefCheckAt;
+
+    /// <summary>One wording for the whole job: the checklist lines are RuleChecker's
+    /// items (the same lines the Inspection Report prints), ticked from its live
+    /// results. The client's special requests are unscored wishes.</summary>
+    void RefreshJobBrief()
     {
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine("“" + b.title + "”");
-        sb.AppendLine("Client: " + b.persona);
-        sb.AppendLine("Budget: $" + b.budget.ToString("N0"));
-        sb.AppendLine("Max floors: " + b.maxLevels);
-        sb.Append("Rooms: ");
-        for (int i = 0; i < b.requiredRooms.Count; i++)
+        if (clientBrief == null || mission == null || mission.Current == null || bm == null || bm.grid == null) return;
+        var results = RuleChecker.Check(bm.grid, mission.Current, out int score, out int max);
+        var lines = new List<string>();
+        foreach (var r in results) lines.Add(r.item);
+        var notes = new List<string>(mission.Current.special);
+        if (mission.StoryActive) notes.Add($"Pass with money left. Each ${MissionManager.BudgetPerXP} saved earns 1 XP (rounded up). Replays pay only the improvement.");
+        clientBrief.ShowExternalBrief(mission.Current.title, lines, notes);
+        for (int i = 0; i < results.Count; i++)
         {
-            var r = b.requiredRooms[i];
-            sb.Append(BriefGenerator.TypeName(r.type) + " ×" + r.count);
-            if (i < b.requiredRooms.Count - 1) sb.Append(", ");
+            clientBrief.SetRequirementMet(i, results[i].pass);
+            clientBrief.SetRequirementPoints(i, results[i].points, results[i].maxPoints, results[i].progress); // so the score adds up row by row
         }
-        sb.AppendLine();
-        foreach (var l in b.lighting)
-            sb.AppendLine("Light: the " + BriefGenerator.TypeName(l.room) + " needs a " + BriefGenerator.FacingName(l.facing) + "-facing window");
-        if (b.special.Count > 0)
-        {
-            sb.AppendLine("Special requests:");
-            foreach (var s in b.special) sb.AppendLine("· " + s);
-        }
-        sb.AppendLine();
-        sb.AppendLine("Tip: furniture defines the room — a bed makes a bedroom, a sofa a living room, a table a dining room");
-        return sb.ToString();
+        clientBrief.SetScore(score, max);
+        briefCheckAt = Time.unscaledTime + 1f;
     }
 
+    /// <summary>Keep the open job brief's ticks live (about once a second).</summary>
+    void UpdateJobBrief()
+    {
+        if (clientBrief == null || !clientBrief.Visible || Time.unscaledTime < briefCheckAt) return;
+        if (mission != null && mission.HasBrief && mission.Current != null) RefreshJobBrief();
+    }
+
+    /// <summary>The brief's Submit button: score the house, then show the client's
+    /// verdict (and Next Level when passed) right in the brief.</summary>
+    /// <summary>Submit: first the tour glides through the house (skippable), then the
+    /// house is scored and the verdict shows in the brief.</summary>
     void SubmitMission()
     {
         if (mission == null || mission.Current == null) return;
+        if (TourCamera.Instance != null && !TourCamera.Active)
+        {
+            ShowBrief(false);
+            ShowToast("Tour: the client walks through your house. Click or Esc to skip.");
+            TourCamera.Instance.Play(() => { ScoreSubmission(); ShowBrief(true); });
+        }
+        else ScoreSubmission();
+    }
+
+    public bool MenuOpen => menuPanel != null && menuPanel.gameObject.activeSelf;
+
+    internal bool CanShowFurnitureLessons => !MenuOpen && !InteriorModalOpen && !HistoryOpen &&
+        !IsToolLocked(BuildManager.Tool.Furniture) && (clientBrief == null || !clientBrief.Visible) &&
+        (inspectPanel == null || !inspectPanel.gameObject.activeSelf);
+
+    /// <summary>Hide the HUD for the tour (the brief is closed separately).</summary>
+    public void SetHudHidden(bool hidden)
+    {
+        if (rootCanvas != null) rootCanvas.enabled = !hidden;
+    }
+
+    void ScoreSubmission()
+    {
+        int previousXP = mission.CareerXP;
         mission.Submit();
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine("— Inspection Report —");
-        foreach (var r in mission.lastResults)
-            sb.AppendLine((r.pass ? "✓ " : "× ") + r.item + " (" + r.points + "/" + r.maxPoints + ")  " + r.detail);
-        sb.AppendLine();
-        sb.AppendLine("Score: " + mission.lastScore + " / " + mission.lastMaxScore);
-        sb.AppendLine();
-        sb.AppendLine("Client: " + mission.VerdictText());
-        resultText.text = sb.ToString();
-        ScrollToTop(resultText);
-        if (briefPanel != null) briefPanel.gameObject.SetActive(false);
-        resultPanel.gameObject.SetActive(true);
+        bool passed = mission.LastPassed;
+        RefreshJobBrief(); // ticks + score from the same check
+        clientBrief.SetVerdict(mission.VerdictText(), passed, mission.HasNextLevel);
+        if (mission.IsWorkshop)
+        {
+            ShowToast(mission.VerdictText());
+            return;
+        }
+        if (passed)
+        {
+            if (furnitureCatalog != null) furnitureCatalog.RefreshIfOpen();
+            studioAudio.SetStage(mission.CareerXP);
+            ShowCareerResult(previousXP);
+        }
+        else ShowToast(mission.VerdictText());
     }
 
     void InitializeFurnitureCatalog(Transform root)
@@ -600,12 +801,12 @@ public partial class GameUI : MonoBehaviour
 
     public void ToggleCatalog(bool quickAccess)
     {
-        if (bm == null || !bm.SessionStarted) return;
+        if (bm == null || !bm.SessionStarted || MenuOpen || InteriorModalOpen) return;
+        if (IsToolLocked(BuildManager.Tool.Furniture)) { ShowLockedHint(BuildManager.Tool.Furniture); return; }
         bm.SetTool(BuildManager.Tool.Furniture);
         SetFloorStylesVisible(false);
-        HidePanel(wallStylePanel);
-        HidePanel(doorStylePanel);
-        HidePanel(windowStylePanel);
+        openGroup = null;
+        ApplyGroupPanels();
         if (furnitureCatalog != null) furnitureCatalog.ToggleVisible(quickAccess);
     }
 
@@ -647,6 +848,18 @@ public partial class GameUI : MonoBehaviour
     RectTransform BuildKindStylePanel(Transform root, float toolbarH, WallOpening kind)
     {
         var styles = bm != null && bm.grid != null ? bm.grid.GetWallKindStyles(kind) : null;
+        return BuildStylePanel(root, toolbarH, styles, name => bm.SelectWallStyle(kind, name));
+    }
+
+    RectTransform BuildEdgeStylePanel(Transform root, float toolbarH, EdgeKind kind)
+    {
+        var styles = bm != null && bm.grid != null ? bm.grid.GetEdgeStyles(kind) : null;
+        return BuildStylePanel(root, toolbarH, styles, name => bm.SelectEdgeStyle(kind, name));
+    }
+
+    /// <summary>A row of colour swatches above the toolbar, one per SurfaceStyle.</summary>
+    RectTransform BuildStylePanel(Transform root, float toolbarH, SurfaceStyle[] styles, System.Action<string> onPick)
+    {
         if (styles == null || styles.Length == 0) return null;
         const float iw = 96f, ih = 86f, gap = 8f;
         float total = styles.Length * iw + (styles.Length - 1) * gap;
@@ -655,7 +868,7 @@ public partial class GameUI : MonoBehaviour
         {
             var style = styles[i];
             float x = -total * 0.5f + iw * 0.5f + i * (iw + gap);
-            var btn = MakeButton(panel, "", new Vector2(x, 0f), new Vector2(iw, ih), () => bm.SelectWallStyle(kind, style.name));
+            var btn = MakeButton(panel, "", new Vector2(x, 0f), new Vector2(iw, ih), () => onPick(style.name));
             btn.GetComponent<Image>().color = new Color(style.color.r, style.color.g, style.color.b, 0.95f);
             var nameLabel = MakeLabel(btn.transform, string.IsNullOrEmpty(style.displayName) ? style.name : style.displayName, 18, new Vector2(0f, -ih * 0.5f + 14f), new Vector2(iw, 22f), fontSerif);
             nameLabel.raycastTarget = false;
@@ -663,6 +876,143 @@ public partial class GameUI : MonoBehaviour
         }
         panel.gameObject.SetActive(false);
         return panel;
+    }
+
+    // ---- Wall / Door groups: variant row + per-variant style swatches ----------
+
+    BuildManager.Tool? openGroup;   // toolbar group whose panels are open (Wall / Door / Window)
+    // per toolbar group: the variant its button re-selects (last one picked)
+    readonly Dictionary<BuildManager.Tool, BuildManager.Tool> lastVariant = new Dictionary<BuildManager.Tool, BuildManager.Tool>
+    {
+        { BuildManager.Tool.Wall, BuildManager.Tool.Wall },
+        { BuildManager.Tool.Door, BuildManager.Tool.Door },
+        { BuildManager.Tool.Roof, BuildManager.Tool.Roof },
+        { BuildManager.Tool.Balcony, BuildManager.Tool.Balcony },
+    };
+    RectTransform wallVariantBar, doorVariantBar, roofVariantBar, balconyVariantBar;
+    readonly Dictionary<BuildManager.Tool, RectTransform> variantStylePanels = new Dictionary<BuildManager.Tool, RectTransform>();
+    readonly List<(BuildManager.Tool tool, Image bg)> variantButtons = new List<(BuildManager.Tool, Image)>();
+
+    /// <summary>Which toolbar button a tool lives under.</summary>
+    static BuildManager.Tool ToolbarGroupOf(BuildManager.Tool t)
+    {
+        if (BuildManager.EdgeKindOf(t).HasValue) return BuildManager.Tool.Wall; // half/low wall, railing, fence, gate
+        switch (t)
+        {
+            case BuildManager.Tool.Shoji:
+            case BuildManager.Tool.ArchedDoor:
+            case BuildManager.Tool.Tokonoma: return BuildManager.Tool.Door;
+            case BuildManager.Tool.FlatRoof:
+            case BuildManager.Tool.GableRoof:
+            case BuildManager.Tool.Skylight:
+            case BuildManager.Tool.Chimney: return BuildManager.Tool.Roof;
+            case BuildManager.Tool.Engawa:
+            case BuildManager.Tool.SplitLevel: return BuildManager.Tool.Balcony;
+            default: return t;
+        }
+    }
+
+    void BuildVariantPanels(Transform root, float toolbarH)
+    {
+        variantStylePanels[BuildManager.Tool.Wall] = wallStylePanel;
+        variantStylePanels[BuildManager.Tool.HalfWall] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.HalfWall);
+        variantStylePanels[BuildManager.Tool.Railing] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.Railing);
+        variantStylePanels[BuildManager.Tool.Fence] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.Fence);
+        variantStylePanels[BuildManager.Tool.LowWall] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.LowWall);
+        variantStylePanels[BuildManager.Tool.FenceGate] = BuildEdgeStylePanel(root, toolbarH, EdgeKind.FenceGate);
+        variantStylePanels[BuildManager.Tool.Door] = doorStylePanel;
+        variantStylePanels[BuildManager.Tool.Shoji] = BuildKindStylePanel(root, toolbarH, WallOpening.Shoji);
+        variantStylePanels[BuildManager.Tool.ArchedDoor] = BuildKindStylePanel(root, toolbarH, WallOpening.ArchedDoor);
+        variantStylePanels[BuildManager.Tool.Tokonoma] = BuildKindStylePanel(root, toolbarH, WallOpening.Tokonoma);
+        variantStylePanels[BuildManager.Tool.Window] = windowStylePanel;
+        variantStylePanels[BuildManager.Tool.Pillar] = BuildStylePanel(root, toolbarH,
+            bm != null && bm.grid != null ? bm.grid.GetPillarStyles() : null, n => bm.SelectPillarStyle(n));
+        variantStylePanels[BuildManager.Tool.Balcony] = BuildStylePanel(root, toolbarH,
+            bm != null && bm.grid != null ? bm.grid.GetBalconyStyles() : null, n => bm.SelectBalconyStyle(n));
+        foreach (PlatformKind k in System.Enum.GetValues(typeof(PlatformKind)))
+        {
+            var kind = k;
+            variantStylePanels[kind == PlatformKind.Engawa ? BuildManager.Tool.Engawa : BuildManager.Tool.SplitLevel] =
+                BuildStylePanel(root, toolbarH, bm != null && bm.grid != null ? bm.grid.GetPlatformStyles(kind) : null,
+                    n => bm.SelectPlatformStyle(kind, n));
+        }
+        foreach (RoofFixtureKind k in System.Enum.GetValues(typeof(RoofFixtureKind)))
+        {
+            var kind = k;
+            variantStylePanels[kind == RoofFixtureKind.Skylight ? BuildManager.Tool.Skylight : BuildManager.Tool.Chimney] =
+                BuildStylePanel(root, toolbarH, bm != null && bm.grid != null ? bm.grid.GetFixtureStyles(kind) : null,
+                    n => bm.SelectFixtureStyle(kind, n));
+        }
+
+        // the variant row sits just above the swatch row (swatch panel: ih 86 + 16 padding)
+        float y = toolbarH + 44f + 102f + 8f;
+        wallVariantBar = BuildVariantBar(root, y, new[]
+        {
+            (BuildManager.Tool.Wall, "Wall"), (BuildManager.Tool.HalfWall, "Half wall"),
+            (BuildManager.Tool.LowWall, "Low wall"), (BuildManager.Tool.Railing, "Railing"),
+            (BuildManager.Tool.Fence, "Fence"), (BuildManager.Tool.FenceGate, "Gate"),
+        });
+        doorVariantBar = BuildVariantBar(root, y, new[]
+        {
+            (BuildManager.Tool.Door, "Door"), (BuildManager.Tool.Shoji, "Shoji"),
+            (BuildManager.Tool.ArchedDoor, "Arched"), (BuildManager.Tool.Tokonoma, "Tokonoma"),
+        });
+        balconyVariantBar = BuildVariantBar(root, y, new[]
+        {
+            (BuildManager.Tool.Balcony, "Balcony"), (BuildManager.Tool.Engawa, "Engawa"),
+            (BuildManager.Tool.SplitLevel, "Split level"),
+        });
+        // roof shapes have no swatches, but skylights / chimneys do: same row height as the others
+        roofVariantBar = BuildVariantBar(root, y, new[]
+        {
+            (BuildManager.Tool.Roof, "Hip"), (BuildManager.Tool.FlatRoof, "Flat"), (BuildManager.Tool.GableRoof, "Gable"),
+            (BuildManager.Tool.Skylight, "Skylight"), (BuildManager.Tool.Chimney, "Chimney"),
+        });
+    }
+
+    RectTransform BuildVariantBar(Transform root, float y, (BuildManager.Tool tool, string label)[] items)
+    {
+        const float w = 132f, h = 48f, gap = 8f;
+        float total = items.Length * w + (items.Length - 1) * gap;
+        var bar = MakePanel(root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, y), new Vector2(total + 16f, h + 12f));
+        for (int i = 0; i < items.Length; i++)
+        {
+            var item = items[i];
+            float x = -total * 0.5f + w * 0.5f + i * (w + gap);
+            var btn = MakeButton(bar, item.label, new Vector2(x, 0f), new Vector2(w, h), () =>
+            {
+                bm.SetTool(item.tool);
+                lastVariant[ToolbarGroupOf(item.tool)] = item.tool;
+                ApplyGroupPanels();
+            });
+            btn.GetComponentInChildren<TMP_Text>().fontSize = 20;
+            variantButtons.Add((item.tool, btn.GetComponent<Image>()));
+        }
+        bar.gameObject.SetActive(false);
+        return bar;
+    }
+
+    /// <summary>Show the open group's variant row and the swatches of the active
+    /// variant; hide everything else.</summary>
+    void ApplyGroupPanels()
+    {
+        HidePanel(wallVariantBar);
+        HidePanel(doorVariantBar);
+        HidePanel(roofVariantBar);
+        HidePanel(balconyVariantBar);
+        foreach (var p in variantStylePanels.Values) HidePanel(p);
+        HidePanel(wallStylePanel);
+        HidePanel(doorStylePanel);
+        HidePanel(windowStylePanel);
+        if (openGroup == null || bm == null) return;
+
+        if (openGroup == BuildManager.Tool.Wall && wallVariantBar != null) wallVariantBar.gameObject.SetActive(true);
+        if (openGroup == BuildManager.Tool.Door && doorVariantBar != null) doorVariantBar.gameObject.SetActive(true);
+        if (openGroup == BuildManager.Tool.Roof && roofVariantBar != null) roofVariantBar.gameObject.SetActive(true);
+        if (openGroup == BuildManager.Tool.Balcony && balconyVariantBar != null) balconyVariantBar.gameObject.SetActive(true);
+        if (ToolbarGroupOf(bm.tool) == openGroup
+            && variantStylePanels.TryGetValue(bm.tool, out var panel) && panel != null)
+            panel.gameObject.SetActive(true);
     }
 
     static void TogglePanel(RectTransform p)
@@ -741,6 +1091,7 @@ public partial class GameUI : MonoBehaviour
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = anchoredPos;
         rt.sizeDelta = size;
+        go.GetComponent<Button>().onClick.AddListener(() => studioAudio?.Tap());
         go.GetComponent<Button>().onClick.AddListener(onClick);
         var txt = MakeLabel(go.transform, label, 24, Vector2.zero, size, face);
         txt.raycastTarget = false;

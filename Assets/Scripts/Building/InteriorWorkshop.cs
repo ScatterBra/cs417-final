@@ -25,7 +25,7 @@ public sealed class InteriorWorkshop : MonoBehaviour
     BuildManager manager;
     Lesson lesson;
     string profile;
-    RectTransform tab, card;
+    RectTransform lessonsHud, tab, card;
     TMP_Text tabTitle, title, score, instruction, rewardText, actionText;
     Button action;
     int earned;
@@ -39,12 +39,15 @@ public sealed class InteriorWorkshop : MonoBehaviour
         ui = owner;
         manager = builder;
         Instance = this;
-        tab = GameUI.MakeBar(canvas, Vector2.up, Vector2.up, new Vector2(14, -208), new Vector2(210, 50));
+        lessonsHud = GameUI.MakeBar(canvas, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
+        lessonsHud.name = "FurnitureLessons";
+        lessonsHud.anchorMax = Vector2.one;
+        tab = GameUI.MakeBar(lessonsHud, Vector2.zero, Vector2.zero, new Vector2(14, 198), new Vector2(210, 50));
         tab.name = "StudioWorkshop";
-        var button = ui.MakeButton(tab, "Studio", Vector2.zero, tab.sizeDelta, ToggleCard);
+        var button = ui.MakeButton(tab, "Furniture lessons", Vector2.zero, tab.sizeDelta, ToggleCard);
         tabTitle = button.GetComponentInChildren<TMP_Text>();
         tabTitle.fontSize = 20;
-        card = GameUI.MakePanel(canvas, Vector2.up, Vector2.up, new Vector2(14, -266), new Vector2(322, 292));
+        card = GameUI.MakePanel(lessonsHud, Vector2.zero, Vector2.zero, new Vector2(14, 258), new Vector2(322, 292));
         card.name = "StudioLesson";
         card.GetComponent<Image>().color = new Color(.1f, .12f, .14f, .97f);
         title = Label(110, 22, 36);
@@ -68,6 +71,8 @@ public sealed class InteriorWorkshop : MonoBehaviour
     void Update()
     {
         if (ui == null || manager == null) return;
+        bool show = manager.SessionStarted && ui.CanShowFurnitureLessons;
+        if (lessonsHud.gameObject.activeSelf != show) lessonsHud.gameObject.SetActive(show);
         if (!manager.SessionStarted)
         {
             if (profile != null) CloseSession();
@@ -245,7 +250,7 @@ public sealed class InteriorWorkshop : MonoBehaviour
     void Refresh()
     {
         int unlocked = lesson >= Lesson.RevealPremium ? 3 : lesson >= Lesson.RevealFinish ? 2 : lesson >= Lesson.RevealMove ? 1 : 0;
-        tabTitle.text = lesson == Lesson.Available ? "Studio workshop" : $"Studio  {unlocked}/3";
+        tabTitle.text = lesson == Lesson.Available ? "Furniture lessons" : $"Lessons  {unlocked}/3";
         title.text = "Furniture workshop";
         score.text = $"{unlocked} of 3 milestones";
         rewardText.text = earned == 0 ? "" : InteriorWorkshopTrophies.Names(earned);

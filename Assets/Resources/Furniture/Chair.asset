@@ -20,3 +20,9 @@ MonoBehaviour:
   price: 500
   roomHint: 
   category: 3
+  stats:
+    comfort: 3
+    utility: 2
+    design: 3
+    trendiness: 3
+  unlockXP: 400

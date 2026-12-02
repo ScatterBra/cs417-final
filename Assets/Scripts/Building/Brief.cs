@@ -9,11 +9,18 @@ public class Brief
 {
     public string title;
     public string persona;
+    // Derived from the selected level, including for saves from before furniture goals.
+    [System.NonSerialized] public FurnitureStats furnitureGoals;
     public int budget;
     public int maxLevels;
+    public bool requireLayout; // custom briefs can make room and storey choices mandatory
     public List<RoomRequirement> requiredRooms = new List<RoomRequirement>();
     public List<LightingRequirement> lighting = new List<LightingRequirement>();
     public List<string> special = new List<string>();
+
+    // Building supply stock for this job (TDD 1e). All zero = an older save.
+    public int wood, plaster, glass, roofTile;
+    public bool HasSupplies => wood + plaster + glass + roofTile > 0;
 }
 
 [Serializable] public class RoomRequirement { public string type; public int count; }
@@ -23,6 +30,9 @@ public class Brief
 /// scales rooms/levels and tightens budget.</summary>
 public static class BriefGenerator
 {
+    /// <summary>Budget of the first story job (difficulty 0).</summary>
+    public const int FirstJobBudget = 100000;
+
     static readonly string[] Personas =
     {
         "The Newlywed Couple", "The Cat-Loving Illustrator", "The Retired Teachers",
@@ -82,7 +92,11 @@ public static class BriefGenerator
 
         int roomsTotal = 0;
         foreach (var r in b.requiredRooms) roomsTotal += r.count;
-        b.budget = 26000 + roomsTotal * 9000 + b.maxLevels * 6000 + rng.Next(0, 6000);
+        b.budget = d == 0
+            ? FirstJobBudget // the first job is generous so new players can experiment
+            : 26000 + roomsTotal * 9000 + b.maxLevels * 6000 + rng.Next(0, 6000);
+
+        FillSupplies(b, d);
 
         int specials = Mathf.Min(1 + d / 2 + (d == 3 ? 1 : 0), 3);
         var pool = new List<string>(SpecialPool);
@@ -93,6 +107,40 @@ public static class BriefGenerator
             pool.RemoveAt(k);
         }
         return b;
+    }
+
+    /// <summary>The tutorial level's fixed, forgiving brief: one bedroom and a
+    /// living room, room for a second floor, plenty of money and supplies.</summary>
+    public static Brief Tutorial()
+    {
+        var b = new Brief
+        {
+            persona = "Your First Client",
+            title = "Tutorial: A Starter Home",
+            budget = FirstJobBudget,
+            maxLevels = 2,
+        };
+        b.requiredRooms.Add(new RoomRequirement { type = "bedroom", count = 1 });
+        b.requiredRooms.Add(new RoomRequirement { type = "living", count = 1 });
+        FillSupplies(b, 0);
+        return b;
+    }
+
+    /// <summary>Supply stock for a job: generous on the first one, then scaled to
+    /// the rooms and floors asked for. Also used to upgrade older saved briefs.</summary>
+    public static void FillSupplies(Brief b, int difficulty)
+    {
+        if (difficulty <= 0)
+        {
+            b.wood = 200; b.plaster = 300; b.glass = 40; b.roofTile = 150;
+            return;
+        }
+        int rooms = 0;
+        foreach (var r in b.requiredRooms) rooms += r.count;
+        b.wood = 60 + rooms * 25 + b.maxLevels * 25;
+        b.plaster = 80 + rooms * 40 + b.maxLevels * 30;
+        b.glass = 10 + rooms * 4 + b.lighting.Count * 4;
+        b.roofTile = 60 + rooms * 20;
     }
 
     /// <summary>Template verdict in the client's voice; the AI reviewer will

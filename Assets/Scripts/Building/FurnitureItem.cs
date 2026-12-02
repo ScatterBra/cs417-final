@@ -1,5 +1,23 @@
 using UnityEngine;
 
+[System.Serializable]
+public struct FurnitureStats
+{
+    [Range(0, 5)] public int comfort, utility, design, trendiness;
+
+    public FurnitureStats(int comfort, int utility, int design, int trendiness)
+    {
+        this.comfort = comfort;
+        this.utility = utility;
+        this.design = design;
+        this.trendiness = trendiness;
+    }
+
+    public static FurnitureStats operator +(FurnitureStats a, FurnitureStats b) =>
+        new FurnitureStats(a.comfort + b.comfort, a.utility + b.utility,
+                           a.design + b.design, a.trendiness + b.trendiness);
+}
+
 public enum FurnitureCategory
 {
     Auto = 0,
@@ -30,6 +48,11 @@ public class FurnitureItem : ScriptableObject
     public int price = 1000;                          // budget cost
     public string roomHint;                           // room type this implies: bedroom/living/dining
     public FurnitureCategory category;                // catalog grouping, independent of room evaluation
+
+    [Header("Story progression")]
+    public FurnitureStats stats;
+    [Min(0), Tooltip("Total career XP needed to buy this item in story mode. Zero makes it a starter.")]
+    public int unlockXP;
 
     public string DisplayName => string.IsNullOrEmpty(displayName) ? name : displayName;
 

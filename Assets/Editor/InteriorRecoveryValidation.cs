@@ -91,12 +91,12 @@ public static class InteriorRecoveryValidation
         Click("Icon_Save");
         CheckSavedLayout(grid);
         bm.SelectFurniture(grid.FindItem("Lamp"));
-        Click("RestartLayout");
-        Click("RestartLayoutPrompt/Btn_Cancel");
+        Click("Btn_Reset");
+        Click("ResetDialog/Panel/Btn_Cancel");
         CheckSavedLayout(grid);
         Check(bm.ShowPlacementControls, "Cancel preserves selection");
-        Click("RestartLayout");
-        Click("RestartLayoutPrompt/Btn_Restore");
+        Click("Btn_Reset");
+        Click("RestoreSessionStart");
         Check(grid.EnumerateFurniture().Single().itemName == "Chair", "Restore returns to session starting chair");
         Check(!bm.ShowPlacementControls, "Restore clears pending selection");
         Click("Btn_Load");
@@ -115,8 +115,8 @@ public static class InteriorRecoveryValidation
         Check(!bm.grid.EnumerateFurniture().Any(), "Fresh process restored empty free autosave");
         Click("Btn_Load");
         CheckSavedLayout(bm.grid);
-        Click("RestartLayout");
-        Click("RestartLayoutPrompt/Btn_Restore");
+        Click("Btn_Reset");
+        Click("RestoreSessionStart");
         Check(!bm.grid.EnumerateFurniture().Any(), "Restart uses the opening autosave, even after manual Load");
     }
 

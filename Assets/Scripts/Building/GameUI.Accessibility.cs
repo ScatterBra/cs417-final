@@ -16,7 +16,7 @@ public partial class GameUI
     int sizeStep;
     TMP_FontAsset plainFace;
     TMP_Text contrastSetting, fontSetting, sizeSetting;
-    RectTransform displayOverlay;
+    RectTransform displayOverlay, displayLauncher;
     Canvas[] displayCanvases;
     ClientBriefPanel clientDisplay;
     Transform catalogBrowser;
@@ -51,7 +51,8 @@ public partial class GameUI
         plainFace = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
         if (plainFace == null) plainFace = TMP_Settings.defaultFontAsset;
 
-        var corner = MakeBar(root, Vector2.zero, Vector2.zero, new Vector2(18f, 18f), new Vector2(168f, 52f));
+        var corner = MakeBar(root, Vector2.zero, Vector2.zero, new Vector2(14f, 138f), new Vector2(168f, 50f));
+        displayLauncher = corner;
         MakeButton(corner, "Display", Vector2.zero, corner.sizeDelta, () =>
         {
             displayOverlay.SetAsLastSibling();
@@ -94,11 +95,20 @@ public partial class GameUI
 
     bool DisplayAdjusted => contrastOn || plainFont || sizeStep != 0;
 
+    public static bool InteriorModalOpen => StudioOpen || FinishInspectionKit.IsOpen || InteriorSamples.IsOpen ||
+        (Instance != null && ((Instance.displayOverlay != null && Instance.displayOverlay.gameObject.activeSelf) ||
+                              (Instance.resetDialog != null && Instance.resetDialog.gameObject.activeSelf)));
+
     void LateUpdate()
     {
+        if (displayLauncher != null)
+        {
+            var position = new Vector2(14f, MenuOpen ? 18f : 138f);
+            if (displayLauncher.anchoredPosition != position) displayLauncher.anchoredPosition = position;
+        }
         if (clientDisplay != null && displayOverlay != null)
-            clientDisplay.SetEditingOverlay(displayOverlay.gameObject.activeInHierarchy ||
-                (catalogBrowser != null && catalogBrowser.gameObject.activeInHierarchy), bm != null && bm.SessionStarted);
+            clientDisplay.SetEditingOverlay(catalogBrowser != null && catalogBrowser.gameObject.activeInHierarchy,
+                InteriorModalOpen || MenuOpen);
     }
 
     TMP_Text DisplaySettingButton(Transform parent, string name, float y, UnityAction action)
