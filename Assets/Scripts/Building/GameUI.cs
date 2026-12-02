@@ -466,6 +466,10 @@ public partial class GameUI : MonoBehaviour
 #endif
     }
 
+    // main-menu grid: both button columns share these rows and this size
+    static readonly float[] MenuRowY = { -20f, -130f, -240f };
+    static readonly Vector2 MenuButtonSize = new Vector2(390f, 84f);
+
     void BuildMainMenu(Transform root)
     {
         // the panel Image itself is invisible but still swallows clicks;
@@ -494,9 +498,9 @@ public partial class GameUI : MonoBehaviour
         var title = MakeLabel(menuPanel, "Concrete Heart", 60, new Vector2(-400f, 150f), new Vector2(800f, 90f));
         title.fontStyle = FontStyles.Bold;
 
-        var storyBtn = MakePillButton(menuPanel, "STORY MODE", new Vector2(-500f, -20f), new Vector2(340f, 84f), () => SetLevelSelectVisible(true));
-        var freeBtn = MakePillButton(menuPanel, "FREE BUILD", new Vector2(-500f, -150f), new Vector2(340f, 84f), () => StartSession(true));
-        var quitBtn = MakePillButton(menuPanel, "QUIT", new Vector2(-500f, -280f), new Vector2(340f, 84f), QuitGame);
+        var storyBtn = MakePillButton(menuPanel, "STORY MODE", new Vector2(-500f, MenuRowY[0]), MenuButtonSize, () => SetLevelSelectVisible(true));
+        var freeBtn = MakePillButton(menuPanel, "FREE BUILD", new Vector2(-500f, MenuRowY[1]), MenuButtonSize, () => StartSession(true));
+        var quitBtn = MakePillButton(menuPanel, "QUIT", new Vector2(-500f, MenuRowY[2]), MenuButtonSize, QuitGame);
         // hidden while the level select is up, so they don't show through its cards
         menuMainItems.Add(title.gameObject);
         menuMainItems.Add(storyBtn.gameObject);

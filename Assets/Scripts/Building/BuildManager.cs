@@ -214,7 +214,12 @@ public class BuildManager : MonoBehaviour
         ApplyLevel(true);
         ClearUndo(); // history belongs to one plot
         SessionStarted = true;
+        PlotEpoch++;
     }
+
+    /// <summary>Goes up whenever the whole plot is swapped out (session start, Load,
+    /// Reset), so highlights and alerts re-baseline quietly instead of reacting.</summary>
+    public int PlotEpoch { get; private set; }
 
     /// <summary>Back to the main menu: save this mode's world and pause input.</summary>
     public void EndSession()
@@ -547,6 +552,7 @@ public class BuildManager : MonoBehaviour
         BeginUndoable(); // a Reset can be undone too
         grid.ClearAll();
         EndUndoable("Reset plot");
+        PlotEpoch++;
         if (SessionStarted) BuildingSerializer.SaveToFile(grid, autoSlot); // the restart sticks across sessions
 
         currentLevel = 0;
@@ -560,7 +566,7 @@ public class BuildManager : MonoBehaviour
     {
         if (grid == null) return;
         BeginUndoable(); // Load can be undone back to what was on the plot
-        if (BuildingSerializer.LoadFromFile(grid, saveSlot)) { ApplyLevel(true); ShowToast("Loaded"); }
+        if (BuildingSerializer.LoadFromFile(grid, saveSlot)) { ApplyLevel(true); ShowToast("Loaded"); PlotEpoch++; }
         else ShowToast("No save file");
         EndUndoable("Loaded save");
     }
