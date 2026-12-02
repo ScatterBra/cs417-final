@@ -1,6 +1,6 @@
 # 客户需求与验收（Client Briefs & Evaluation）交付说明
 
-负责人：Ziyang Li　|　分支：`codex/client-evaluation`（个人 fork `LiZiyang-Evaluation`）　|　Unity 6000.5.6f1，URP，主场景 `Assets/Scenes/SampleScene.unity`
+负责人：Ziyang Li　|　分支：`client-evaluation`（个人 fork `LiZiyang-Evaluation`）　|　Unity 6000.5.6f1，URP，主场景 `Assets/Scenes/SampleScene.unity`
 
 本模块把“客户需求清单”从手动勾选的文字列表改成了**结构化规则 + 唯一评估器**：
 - 建造时实时检查，清单逐条打勾或失效，问题可以点击定位；
