@@ -28,7 +28,7 @@ public partial class GameUI
     Button briefIconBtn;
     float milestoneCheckAt;
     bool alertBaseline;
-    int alertPieceCount = -1;
+    int alertEpoch = -1;
     bool wasBudgetLow, wasBriefMet;
     readonly HashSet<string> lowSupplies = new HashSet<string>();
     readonly List<(RectTransform rt, float start)> hudPulses = new List<(RectTransform, float)>();
@@ -102,14 +102,14 @@ public partial class GameUI
     void CheckAmbientAlerts()
     {
         var g = bm.grid;
-        var brief = mission != null && mission.StoryActive ? mission.Current : null;
+        // story levels and the Custom Workshop both carry a budget and a brief; Free Build has none
+        var brief = mission != null && mission.HasBrief ? mission.Current : null;
         if (brief == null) { alertBaseline = false; return; }
 
-        int count = g.WallCount + g.FloorCount + g.StairCount + g.EdgeCount + g.PillarCount
-                    + g.BalconyCount + g.RoofCount + g.PlatformCount + g.FixtureCount;
-        // first look after entering a level, loading or resetting: just take note
-        bool silent = !alertBaseline || Mathf.Abs(count - alertPieceCount) > 20;
-        alertPieceCount = count;
+        // first look after entering a level, loading or resetting: just take note.
+        // Keyed to the plot epoch, not the piece count, so one big floor drag still alerts.
+        bool silent = !alertBaseline || bm.PlotEpoch != alertEpoch;
+        alertEpoch = bm.PlotEpoch;
         alertBaseline = true;
 
         // budget running low: 85% or more spent
@@ -191,7 +191,7 @@ public partial class GameUI
     void CheckAchievements()
     {
         var g = bm.grid;
-        var brief = mission != null && mission.StoryActive ? mission.Current : null;
+        var brief = mission != null && mission.HasBrief ? mission.Current : null;
         bool hasDoor = g.EnumerateWalls().Any(w => GridSystem.IsDoorLike(w.opening));
 
         TryUnlock("first_room", g.ComputeEnclosedCells(0).Count > 0);

@@ -22,7 +22,7 @@ public class StructureHighlights : MonoBehaviour
     BuildManager bm;
 
     bool baseline;
-    int lastPieceCount = -1;
+    int lastEpoch = -1;
     readonly Dictionary<int, HashSet<Vector2Int>> enclosed = new Dictionary<int, HashSet<Vector2Int>>();
     readonly HashSet<int> finishedLevels = new HashSet<int>();
     readonly HashSet<RoofPiece> roofsSeen = new HashSet<RoofPiece>();
@@ -69,15 +69,12 @@ public class StructureHighlights : MonoBehaviour
         Poll();
     }
 
-    int PieceCount() =>
-        grid.WallCount + grid.FloorCount + grid.StairCount + grid.EdgeCount
-        + grid.PillarCount + grid.BalconyCount + grid.RoofCount + grid.PlatformCount + grid.FixtureCount;
-
     void Poll()
     {
-        int count = PieceCount();
-        bool silent = !baseline || Mathf.Abs(count - lastPieceCount) > 20; // load / reset / new level
-        lastPieceCount = count;
+        // load / reset / new level swap the whole plot: re-baseline quietly.
+        // (Keyed to the plot epoch, so one big floor drag still lights up.)
+        bool silent = !baseline || bm.PlotEpoch != lastEpoch;
+        lastEpoch = bm.PlotEpoch;
         baseline = true;
 
         // rooms enclosed + storeys finished

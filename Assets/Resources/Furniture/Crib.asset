@@ -13,20 +13,21 @@ MonoBehaviour:
   m_Name: Crib
   m_EditorClassIdentifier: Assembly-CSharp::FurnitureItem
   displayName: Crib
-  size: {x: 1.25, y: 0.9, z: 0.75}
-  color: {r: 0.93, g: 0.86, b: 0.76, a: 1}
+  size: {x: 1.5, y: 1, z: 0.75}
+  color: {r: 0.83, g: 0.67, b: 0.5, a: 1}
   prefersWall: 1
-  prefab: {fileID: 0}
-  price: 1500
-  roomHint: nursery
+  prefab: {fileID: 100000, guid: 88b71bc157834f11ae2e16e049f7afd8, type: 3}
+  price: 1450
+  roomHint: bedroom
   category: 1
   functionTags:
   - crib
   styleTags:
   - cozy
+  workshopReward: 0
   stats:
-    comfort: 3
-    utility: 2
-    design: 2
-    trendiness: 1
+    comfort: 4
+    utility: 4
+    design: 3
+    trendiness: 2
   unlockXP: 0

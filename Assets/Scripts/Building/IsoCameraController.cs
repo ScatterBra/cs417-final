@@ -39,7 +39,7 @@ public class IsoCameraController : MonoBehaviour
 
     void Update()
     {
-        if (GameUI.StudioOpen) return;
+        if (GameUI.InteriorModalOpen) return;
         float dt = Time.deltaTime;
         var kb = Keyboard.current;
         var mouse = Mouse.current;

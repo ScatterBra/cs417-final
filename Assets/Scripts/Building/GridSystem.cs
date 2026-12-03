@@ -659,7 +659,7 @@ public partial class GridSystem : MonoBehaviour
 
     /// <summary>Returns an actionable placement error, or null when the footprint is valid.
     /// Preview, confirmation, and placement share these same rules.</summary>
-    public string GetFurniturePlacementError(FurnitureItem item, int sx, int sz, int rot, int level)
+    public string GetFurniturePlacementError(FurnitureItem item, int sx, int sz, int rot, int level, FurniturePiece ignore = null)
     {
         EnsureInit();
         if (item == null) return "Choose furniture from the catalog.";
@@ -696,7 +696,7 @@ public partial class GridSystem : MonoBehaviour
 
         foreach (var f in furniture)
         {
-            if (f.level != level) continue;
+            if (f == ignore || f.level != level) continue;
             var of = FindItem(f.itemName);
             if (of == null) continue;
             var od = FurnFootprint(of, f.rot);
@@ -759,7 +759,7 @@ public partial class GridSystem : MonoBehaviour
         }
     }
 
-    public FurniturePiece PlaceFurniture(FurnitureItem item, int sx, int sz, int rot, int level)
+    public FurniturePiece PlaceFurniture(FurnitureItem item, int sx, int sz, int rot, int level, FurnitureFinish finish = FurnitureFinish.Original)
     {
         EnsureInit();
         if (!CanPlaceFurniture(item, sx, sz, rot, level)) return null;
@@ -767,6 +767,7 @@ public partial class GridSystem : MonoBehaviour
         go.transform.SetParent(furnRoot, false);
         var fp = go.AddComponent<FurniturePiece>();
         fp.itemName = item.name; fp.sx = sx; fp.sz = sz; fp.rot = rot; fp.level = level;
+        fp.finish = finish;
         furniture.Add(fp);
         RebuildFurnitureVisual(fp, item);
         return fp;
@@ -833,6 +834,48 @@ public partial class GridSystem : MonoBehaviour
             box.transform.localPosition = new Vector3(0f, item.size.y * 0.5f, 0f);
             box.transform.localScale = item.size;
             box.GetComponent<MeshRenderer>().sharedMaterial = GetFurnitureMaterial(item);
+        }
+        ApplyFinish(fp);
+    }
+
+    public bool TryMoveFurniture(FurniturePiece piece, int sx, int sz, int rotation, int level)
+    {
+        if (!furniture.Contains(piece) || piece == null) return false;
+        var item = FindItem(piece.itemName);
+        if (GetFurniturePlacementError(item, sx, sz, rotation, level, piece) != null) return false;
+        piece.sx = sx;
+        piece.sz = sz;
+        piece.rot = rotation;
+        piece.level = level;
+        var size = FurnFootprint(item, rotation);
+        piece.transform.localPosition = new Vector3(sx * SubCell + size.x / 2f, LevelBaseY(level) + 0.12f, sz * SubCell + size.y / 2f);
+        piece.transform.localRotation = Quaternion.Euler(0, 90f * rotation, 0);
+        return true;
+    }
+
+    public bool SetFurnitureFinish(FurniturePiece piece, FurnitureFinish finish)
+    {
+        if (piece == null || !furniture.Contains(piece) || piece.finish == finish) return false;
+        piece.finish = finish;
+        ApplyFinish(piece);
+        return true;
+    }
+
+    static void ApplyFinish(FurniturePiece piece)
+    {
+        var block = new MaterialPropertyBlock();
+        foreach (var renderer in piece.GetComponentsInChildren<Renderer>())
+        {
+            if (piece.finish == FurnitureFinish.Original) { renderer.SetPropertyBlock(null); continue; }
+            renderer.GetPropertyBlock(block);
+            var color = piece.finish == FurnitureFinish.Teal
+                ? new Color(0.08f, 0.58f, 0.54f) : new Color(0.92f, 0.48f, 0.12f);
+            int pattern = InteriorSampleCase.Supplies + (int)piece.finish - (int)FurnitureFinish.Linen;
+            if (pattern >= InteriorSampleCase.Supplies && pattern < InteriorSampleCase.Patterns.Length)
+                color = InteriorSampleCase.Patterns[pattern].color;
+            block.SetColor("_BaseColor", color);
+            block.SetColor("_Color", color);
+            renderer.SetPropertyBlock(block);
         }
     }
 

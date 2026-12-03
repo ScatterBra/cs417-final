@@ -23,11 +23,12 @@ public partial class GridSystem
         public MaterialBill supplies;
     }
 
-    /// <summary>The structural piece a collider belongs to (null for anything else).</summary>
+    /// <summary>The placed piece a collider belongs to (null for anything else).</summary>
     public static Component PieceOf(Collider col)
     {
         if (col == null) return null;
-        return (Component)col.GetComponentInParent<WallPiece>()
+        return (Component)col.GetComponentInParent<FurniturePiece>()
+            ?? (Component)col.GetComponentInParent<WallPiece>()
             ?? (Component)col.GetComponentInParent<EdgePiece>()
             ?? (Component)col.GetComponentInParent<PillarPiece>()
             ?? (Component)col.GetComponentInParent<BalconyPiece>()

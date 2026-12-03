@@ -16,7 +16,7 @@ MonoBehaviour:
   size: {x: 1.25, y: 0.75, z: 0.75}
   color: {r: 0.72, g: 0.55, b: 0.38, a: 1}
   prefersWall: 0
-  prefab: {fileID: 0}
+  prefab: {fileID: 100000, guid: b614ed645ccb46ebaf2dd60bcee56478, type: 3}
   price: 1500
   roomHint: dining
   category: 3

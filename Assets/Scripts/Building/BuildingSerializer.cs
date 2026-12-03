@@ -33,7 +33,7 @@ public class BuildingData
 [Serializable] public class WallEntry { public int x, z, dir, level; public string opening; public string styleName; }
 [Serializable] public class FloorEntry { public int x, z, level; public string style; }
 [Serializable] public class StairEntry { public int x, z, rot, level; }
-[Serializable] public class FurnEntry { public string item; public int sx, sz, rot, level; }
+[Serializable] public class FurnEntry { public FurnitureFinish finish; public string item; public int sx, sz, rot, level; }
 [Serializable] public class EdgeEntry { public int x, z, dir, level; public string kind; public string styleName; }
 [Serializable] public class PillarEntry { public int x, z, level; public string styleName; }
 [Serializable] public class BalconyEntry { public int x, z, level; public string styleName; }
@@ -65,7 +65,7 @@ public static class BuildingSerializer
             d.roofShapes.Add(r.shape.ToString()); // parallel to roofLevels
         }
         foreach (var f in grid.EnumerateFurniture())
-            d.furniture.Add(new FurnEntry { item = f.itemName, sx = f.sx, sz = f.sz, rot = f.rot, level = f.level });
+            d.furniture.Add(new FurnEntry { finish = f.finish, item = f.itemName, sx = f.sx, sz = f.sz, rot = f.rot, level = f.level });
         foreach (var e in grid.EnumerateEdges())
             d.edges.Add(new EdgeEntry { x = e.x, z = e.z, dir = e.dir, level = e.level, kind = e.kind.ToString(), styleName = e.styleName });
         foreach (var p in grid.EnumeratePillars())
@@ -114,7 +114,7 @@ public static class BuildingSerializer
             foreach (var fx in data.fixtures)
                 if (Enum.TryParse(fx.kind, true, out RoofFixtureKind fk)) grid.PlaceFixture(fk, fx.x, fx.z, fx.level, fx.styleName);
         foreach (var f in data.furniture)
-            grid.PlaceFurniture(grid.FindItem(f.item), f.sx, f.sz, f.rot, f.level);
+            grid.PlaceFurniture(grid.FindItem(f.item), f.sx, f.sz, f.rot, f.level, f.finish);
     }
 
     public static string ToJson(GridSystem grid) => JsonUtility.ToJson(Capture(grid), true);

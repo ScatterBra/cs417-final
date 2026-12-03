@@ -13,22 +13,23 @@ MonoBehaviour:
   m_Name: Bookshelf
   m_EditorClassIdentifier: Assembly-CSharp::FurnitureItem
   displayName: Bookshelf
-  size: {x: 1.0, y: 1.9, z: 0.5}
-  color: {r: 0.52, g: 0.38, b: 0.26, a: 1}
+  size: {x: 1.25, y: 1.86, z: 0.5}
+  color: {r: 0.64, g: 0.45, b: 0.29, a: 1}
   prefersWall: 1
-  prefab: {fileID: 0}
-  price: 1400
-  roomHint: study
-  category: 6
+  prefab: {fileID: 100000, guid: 8d8f50e558cc4ae99eb5488964362c96, type: 3}
+  price: 950
+  roomHint:
+  category: 2
   functionTags:
   - books
   - storage
   styleTags:
   - natural
   - cozy
+  workshopReward: 0
   stats:
-    comfort: 0
-    utility: 3
+    comfort: 2
+    utility: 4
     design: 3
     trendiness: 1
   unlockXP: 0

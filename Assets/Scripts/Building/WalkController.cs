@@ -117,10 +117,11 @@ public class WalkController : MonoBehaviour
 
     void Update()
     {
-        if (GameUI.StudioOpen) return;
+        // The inspection workbench uses walk-scale movement to view direction-dependent finishes.
+        if (GameUI.InteriorModalOpen && !FinishInspectionKit.IsOpen) return;
         if (bm != null && !bm.SessionStarted) return; // main menu is up
         var kb = Keyboard.current;
-        if (kb != null && kb.fKey.wasPressedThisFrame) Toggle();
+        if (!FinishInspectionKit.IsOpen && kb != null && kb.fKey.wasPressedThisFrame) Toggle();
         if (VRModeManager.Active) return; // the XR rig moves itself
         if (!Walking || walker == null) return;
 

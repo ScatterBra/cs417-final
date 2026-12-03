@@ -17,12 +17,13 @@ public partial class GameUI
         studioAudio.SetStage(MissionManager.SavedCareerXP());
         void Entry(string title, float y, UnityAction action)
         {
-            var button = MakePillButton(menuPanel, title, new Vector2(375, y), new Vector2(390, 74), action);
+            // same rows and size as STORY MODE / FREE BUILD / QUIT on the left (GameUI.BuildMainMenu)
+            var button = MakePillButton(menuPanel, title, new Vector2(375, y), MenuButtonSize, action);
             menuMainItems.Add(button.gameObject);
         }
-        Entry("CUSTOM WORKSHOP", 45, () => OpenWorkshop(0));
-        Entry("CAREER STUDIO", -55, () => OpenCareer(0));
-        Entry("AUDIO SETTINGS", -155, OpenAudio);
+        Entry("CUSTOM WORKSHOP", MenuRowY[0], () => OpenWorkshop(0));
+        Entry("CAREER STUDIO", MenuRowY[1], () => OpenCareer(0));
+        Entry("AUDIO SETTINGS", MenuRowY[2], OpenAudio);
     }
 
     RectTransform StudioSheet(string title)

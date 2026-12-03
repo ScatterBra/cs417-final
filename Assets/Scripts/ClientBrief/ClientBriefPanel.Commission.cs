@@ -237,6 +237,7 @@ public partial class ClientBriefPanel
 
         panel.sizeDelta = new Vector2(width, -y + 16);
         panel.gameObject.SetActive(visible);
+        ShowBriefPanel(); // collapses behind the "Client brief" tab while the catalog is open
     }
 
     static string Preview(CommissionResult r) =>

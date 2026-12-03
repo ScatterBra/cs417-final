@@ -12,12 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 868c7c2c3b8884900ba70082bae83cf8, type: 3}
   m_Name: Bathtub
   m_EditorClassIdentifier: Assembly-CSharp::FurnitureItem
-  displayName: Hinoki Bathtub
-  size: {x: 1.5, y: 0.6, z: 0.75}
-  color: {r: 0.8, g: 0.66, b: 0.48, a: 1}
+  displayName: Soaking Tub
+  size: {x: 1.75, y: 0.84, z: 1}
+  color: {r: 0.93, g: 0.9, b: 0.84, a: 1}
   prefersWall: 1
-  prefab: {fileID: 0}
-  price: 1800
+  prefab: {fileID: 100000, guid: c49863b0c7935301b5b3d00250a8b908, type: 3}
+  price: 2600
   roomHint: bathroom
   category: 5
   functionTags:
@@ -25,9 +25,6 @@ MonoBehaviour:
   styleTags:
   - natural
   - japanese
-  stats:
-    comfort: 3
-    utility: 3
-    design: 2
-    trendiness: 1
+  workshopReward: 0
+  stats: {comfort: 5, utility: 4, design: 4, trendiness: 3}
   unlockXP: 0
