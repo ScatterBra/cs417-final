@@ -89,6 +89,15 @@ public static class EvaluationDemoMenu
         Debug.Log("Built the two-storey Dream House.");
     }
 
+    /// <summary>Show the five first-time tips again (they are stored in PlayerPrefs).</summary>
+    [MenuItem(Root + "Reset First-Time Tips")]
+    static void ResetTips()
+    {
+        for (int i = 0; i < 5; i++) PlayerPrefs.DeleteKey("uikea.eval.tip." + i);
+        PlayerPrefs.Save();
+        Debug.Log("The five evaluation tips will show again.");
+    }
+
     [MenuItem(Root + "Skip Tour")]
     static void SkipTour() { if (ClientTourDirector.Instance != null) ClientTourDirector.Instance.Skip(); }
 

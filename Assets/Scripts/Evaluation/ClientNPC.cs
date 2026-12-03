@@ -4,8 +4,9 @@ using UnityEngine.AI;
 using UnityEngine.UI;
 
 /// <summary>
-/// The client during the tour: a simple primitive figure with a face (mouth and
-/// brows), a head that turns toward what it looks at, a thought bubble, and
+/// The client during the tour: a simple primitive figure with a face (eyes, mouth
+/// and brows) whose head and eyes follow the player (camera) unless it is looking
+/// at a room, a thought bubble, and
 /// hearts / rain particles. Five emotions, each with its own face, body cue
 /// and effect: Curious (raised brows, head tilt), Happy (smile, a few hearts),
 /// Delighted (big smile, hop, many hearts), Unhappy (frown, sad brows, rain),
@@ -19,7 +20,8 @@ public class ClientNPC : MonoBehaviour
     public Mood Current { get; private set; }
 
     public NavMeshAgent Agent { get; private set; }
-    Transform visual, head, mouthL, mouthR, browL, browR;
+    Transform visual, head, mouthL, mouthR, browL, browR, eyeL, eyeR;
+    static readonly Vector3 EyeL = new Vector3(-0.06f, 0.02f, 0.145f), EyeR = new Vector3(0.06f, 0.02f, 0.145f);
     float hopUntil, shakeUntil, tilt;
     Canvas bubbleCanvas;
     TextMeshProUGUI bubbleText;
@@ -81,8 +83,8 @@ public class ClientNPC : MonoBehaviour
         head.localPosition = new Vector3(0, 1.12f, 0);
         Part(PrimitiveType.Sphere, head, Vector3.zero, Vector3.one * 0.32f, skin);
         Part(PrimitiveType.Sphere, head, new Vector3(0, 0.06f, -0.03f), new Vector3(0.34f, 0.24f, 0.32f), dark); // hair
-        Part(PrimitiveType.Sphere, head, new Vector3(-0.06f, 0.02f, 0.145f), Vector3.one * 0.04f, dark);
-        Part(PrimitiveType.Sphere, head, new Vector3(0.06f, 0.02f, 0.145f), Vector3.one * 0.04f, dark);
+        eyeL = Part(PrimitiveType.Sphere, head, EyeL, Vector3.one * 0.04f, dark).transform;
+        eyeR = Part(PrimitiveType.Sphere, head, EyeR, Vector3.one * 0.04f, dark).transform;
         mouthL = Part(PrimitiveType.Cube, head, new Vector3(-0.025f, -0.07f, 0.15f), new Vector3(0.05f, 0.012f, 0.01f), dark).transform;
         mouthR = Part(PrimitiveType.Cube, head, new Vector3(0.025f, -0.07f, 0.15f), new Vector3(0.05f, 0.012f, 0.01f), dark).transform;
         browL = Part(PrimitiveType.Cube, head, new Vector3(-0.06f, 0.075f, 0.14f), new Vector3(0.06f, 0.012f, 0.01f), dark).transform;
@@ -210,17 +212,24 @@ public class ClientNPC : MonoBehaviour
                 bubbleCanvas.transform.position = transform.position + Vector3.up * 1.5f + cam.transform.up * 0.9f;
             }
         }
-        // gaze: the head turns (within limits) toward the point of interest
-        Vector3 target = gaze ?? (head.position + transform.forward);
-        var dir = target - head.position; dir.y = 0;
-        if (dir.sqrMagnitude > 1e-4f)
+        // gaze: by default the client watches the player (the camera); LookAt points it at
+        // a room instead. The head turns and nods within limits, the eyes follow the rest.
+        Vector3 target = gaze ?? (cam != null ? cam.transform.position : head.position + transform.forward);
+        var dir = target - head.position;
+        var flat = new Vector3(dir.x, 0, dir.z);
+        if (flat.sqrMagnitude > 1e-4f)
         {
-            var want = Quaternion.LookRotation(dir);
+            var want = Quaternion.LookRotation(flat);
             float yaw = Mathf.DeltaAngle(transform.eulerAngles.y, want.eulerAngles.y);
             yaw = Mathf.Clamp(yaw, -70f, 70f);
+            float pitch = Mathf.Clamp(-Mathf.Atan2(dir.y, flat.magnitude) * Mathf.Rad2Deg, -28f, 18f);
             if (Time.time < shakeUntil) yaw += Mathf.Sin(Time.time * 26f) * 22f; // shaking the head
-            head.localRotation = Quaternion.Slerp(head.localRotation, Quaternion.Euler(0, yaw, tilt), 8f * Time.deltaTime);
+            head.localRotation = Quaternion.Slerp(head.localRotation, Quaternion.Euler(pitch, yaw, tilt), 8f * Time.deltaTime);
         }
+        var eyeDir = head.InverseTransformDirection(dir.normalized);
+        var shift = new Vector3(Mathf.Clamp(eyeDir.x, -1f, 1f) * 0.014f, Mathf.Clamp(eyeDir.y, -1f, 1f) * 0.01f, 0f);
+        eyeL.localPosition = Vector3.Lerp(eyeL.localPosition, EyeL + shift, 12f * Time.deltaTime);
+        eyeR.localPosition = Vector3.Lerp(eyeR.localPosition, EyeR + shift, 12f * Time.deltaTime);
         // a little hop of joy
         float hop = Time.time < hopUntil ? Mathf.Abs(Mathf.Sin((hopUntil - Time.time) * Mathf.PI * 3.3f)) * 0.12f : 0f;
         visual.localPosition = new Vector3(0, hop, 0);

@@ -34,7 +34,14 @@ public partial class GameUI
         var res = eval.Live ?? eval.Refresh();
         if (res == null) return;
         clientBrief.ShowCommission(mission.Current, res, submitState == SubmissionState.Touring);
-        Tip(0, "Must-haves decide if the client accepts the house; wishes only raise satisfaction. Click a line to find it.");
+    }
+
+    /// <summary>The brief panel just opened (called by ShowBrief once it is visible).</summary>
+    void OnBriefShown()
+    {
+        if (clientBrief == null || !clientBrief.Visible || mission == null || !mission.HasBrief || mission.Current == null) return;
+        Tip(0, "Must-haves decide if the client accepts the house; wishes only raise satisfaction. Click a line to find it.",
+            (t, s) => t.ShowBeside(() => clientBrief != null ? clientBrief.BriefAnchor : null, s));
     }
 
     // the service pushes changes; nothing to poll here any more
@@ -74,7 +81,10 @@ public partial class GameUI
             ShowToast((gained.MustHave ? "Must-have met: " : "Wish granted: ") + gained.label);
             if (FeedbackFX.I != null) FeedbackFX.I.Chime(at, gained.MustHave ? 1f : 1.25f);
             if (RoomOverlay.Instance != null && gained.focus.valid) RoomOverlay.Instance.Flash(gained.focus, true);
-            Tip(2, "First line ticked! Red lines say what is still missing: click one and the camera shows you where.");
+            var line = gained;
+            Tip(2, "First line ticked! Red lines say what is still missing: click one and the camera shows you where.",
+                (t, s) => t.ShowBeside(() => clientBrief != null ? clientBrief.RowRect(line.id) : null, s,
+                                       line.focus.valid ? at + Vector3.up * 3f : (Vector3?)null));
         }
         // 3: every must-have is now met
         if (cur.mustMet == cur.mustTotal && prev.mustMet < prev.mustTotal)
@@ -95,7 +105,9 @@ public partial class GameUI
             {
                 ShowToast("Room recognised: " + r.label);
                 FlashRoom(r);
-                Tip(1, "A room counts once it is closed by walls (doors are fine), fully floored and has its core furniture inside.");
+                var above = eval.WorldOf(r.level, r.heart) + Vector3.up * 4.6f; // over the room's floating label
+                Tip(1, "A room counts once it is closed by walls (doors are fine), fully floored and has its core furniture inside.",
+                    (t, s) => t.ShowAt(above, s));
                 break;
             }
             if (was != r.type) { ShowToast($"This room now reads as a {RoomTypes.Name(r.type).ToLowerInvariant()}"); FlashRoom(r); break; }
@@ -112,14 +124,17 @@ public partial class GameUI
         if (FeedbackFX.I != null) FeedbackFX.I.Chime(eval.WorldOf(r.level, r.heart), 1.15f);
     }
 
-    /// <summary>One-time hint (stored in PlayerPrefs).</summary>
-    void Tip(int id, string text)
+    /// <summary>One-time hint (stored in PlayerPrefs), shown in a pop-up next to the
+    /// thing it explains (<paramref name="place"/>); in VR, or with nothing to point
+    /// at, it falls back to the toast.</summary>
+    void Tip(int id, string text, System.Action<TipCallout, string> place = null)
     {
         string key = "uikea.eval.tip." + id;
         if (PlayerPrefs.GetInt(key, 0) == 1) return;
         PlayerPrefs.SetInt(key, 1);
         PlayerPrefs.Save();
-        ShowToast("Tip: " + text);
+        if (place == null || VRModeManager.Active) { ShowToast("Tip: " + text); return; }
+        place(TipCallout.Ensure(), text);
     }
 
     // ---------------------------------------------------------------- locate
@@ -179,7 +194,6 @@ public partial class GameUI
         var preview = eval.Refresh();
         if (preview == null) return;
         submitState = SubmissionState.Confirming;
-        Tip(3, "Submitting is never final: build on and submit again; a better result pays only the difference.");
         if (studioAudio != null) studioAudio.Tap();
         clientBrief.AskSubmit(preview, mission.Current.persona ?? "the client", ConfirmSubmit, () =>
         {
@@ -187,6 +201,8 @@ public partial class GameUI
             if (studioAudio != null) studioAudio.Tap();
             ShowToast("Not submitted. Keep building; the brief stays live.");
         });
+        Tip(3, "Submitting is never final: build on and submit again; a better result pays only the difference.",
+            (t, s) => t.ShowBeside(() => clientBrief != null ? clientBrief.ModalCard : null, s));
     }
 
     void ConfirmSubmit()
@@ -217,8 +233,10 @@ public partial class GameUI
         if (director.CanPlay(submitted))
         {
             ShowToast("The client is looking around. Esc to skip.");
-            Tip(4, "The client walks through and reacts room by room. Esc skips; the report can replay the tour.");
             director.Play(submitted, mission.Current, ShowSubmissionReport);
+            if (ClientTourDirector.Active)
+                Tip(4, "The client walks through and reacts room by room. Esc skips; the report can replay the tour.",
+                    (t, s) => t.ShowAt(() => director.Npc != null ? director.Npc.transform : null, Vector3.up * 3.4f, s));
         }
         else if (TourCamera.Instance != null && !TourCamera.Active)
         {
@@ -248,7 +266,7 @@ public partial class GameUI
         var buttons = new List<ClientBriefPanel.ReportButton>
         {
             new ClientBriefPanel.ReportButton("Back to build", () => { CloseReport(); ShowBrief(true); }),
-            new ClientBriefPanel.ReportButton("Replay tour", () => { clientBrief.CloseModal(); PlayTour(); }),
+            new ClientBriefPanel.ReportButton("Replay tour", () => { if (studioAudio != null) studioAudio.Tap(); clientBrief.CloseModal(); PlayTour(); }),
         };
         if (res.passed && mission.StoryActive)
             buttons.Add(new ClientBriefPanel.ReportButton(mission.HasNextLevel ? "Collect & next" : "Collect", () =>
