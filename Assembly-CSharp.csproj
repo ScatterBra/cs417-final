@@ -74,6 +74,7 @@
     <Compile Include="Assets\Scripts\Environment\CityBackdrop.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexJitter.cs" />
     <Compile Include="Assets\Scripts\Building\GameUI.Tutorial.cs" />
+    <Compile Include="Assets\Scripts\Building\GameUI.Studio.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_UiFrameRateCounter.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexZoom.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_TextSelector_B.cs" />
@@ -105,7 +106,10 @@
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\Benchmark01.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TextMeshSpawner.cs" />
     <Compile Include="Assets\Scripts\Building\PlatformPiece.cs" />
+    <Compile Include="Assets\Scripts\Building\WorkshopChallenge.cs" />
     <Compile Include="Assets\Scripts\Building\WallPiece.cs" />
+    <Compile Include="Assets\Scripts\Building\StudioAudio.cs" />
+    <Compile Include="Assets\Scripts\Building\GameUI.Career.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\CameraController.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\Benchmark03.cs" />
     <Compile Include="Assets\Scripts\Building\Brief.cs" />
