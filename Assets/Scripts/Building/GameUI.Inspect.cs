@@ -13,7 +13,10 @@ public partial class GameUI
     TMP_Text inspectTitle, inspectBody;
     Image inspectSwatch;
     Component inspectShown;
-    float inspectRefreshAt;
+    float inspectRefreshAt, showComfortUntil;
+    string comfortNotice;
+    int comfortNoticeFrame = -1;
+    MaterialPropertyBlock inspectedFinish;
 
     static readonly string[] StatNames = { "Cost", "Material", "Color", "Height", "Floor", "Rotation", "Width", "Support" };
 
@@ -96,11 +99,54 @@ public partial class GameUI
         inspectPanel.gameObject.SetActive(false);
     }
 
+    internal void NotifyComfortChange(FurniturePiece piece, string item, int value, int change)
+    {
+        if (bm == null || !bm.SessionStarted || piece.level != bm.currentLevel ||
+            MenuOpen || InteriorModalOpen || (bm.tool != BuildManager.Tool.Furniture && !bm.OverviewOn)) return;
+        if (bm.Inspected != null && bm.Inspected != piece) return;
+        if (comfortNoticeFrame == Time.frameCount) return;
+        comfortNoticeFrame = Time.frameCount;
+        showComfortUntil = Time.unscaledTime + 2.2f;
+        comfortNotice = $"{item} comfort {value} ({(change > 0 ? "+1" : "-1")})";
+    }
+
+    void InspectFurniture(FurniturePiece piece)
+    {
+        var item = bm.grid.FindItem(piece.itemName);
+        if (item == null) return;
+        var comfort = piece.GetComponent<FurnitureComfort>();
+        var size = GridSystem.FurnFootprint(item, piece.rot);
+        var stats = item.stats;
+        inspectTitle.text = item.DisplayName;
+        inspectSwatch.color = item.color;
+        if (piece.finish != FurnitureFinish.Original && piece.GetComponentInChildren<Renderer>() is Renderer renderer)
+        {
+            inspectedFinish ??= new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(inspectedFinish);
+            if (inspectedFinish.HasColor("_BaseColor")) inspectSwatch.color = inspectedFinish.GetColor("_BaseColor");
+        }
+        var lines = new System.Text.StringBuilder();
+        void Row(string name, string value) => lines.Append("<color=#9AA6B2>").Append(name)
+            .Append("</color><pos=34%>").Append(value).Append('\n');
+        Row("Cost", "$" + item.price.ToString("N0"));
+        Row("Footprint", $"{size.x:0.##} x {size.y:0.##} m");
+        Row("Floor / angle", $"{piece.level + 1}  /  {piece.rot * 90}°");
+        Row("Finish", piece.finish.ToString());
+        Row("Comfort", $"{stats.comfort + (comfort != null ? comfort.Bonus : 0)}  (base {stats.comfort})");
+        Row("Utility", stats.utility.ToString());
+        Row("Design", stats.design.ToString());
+        Row("Trend", stats.trendiness.ToString());
+        Row("Nearby", comfort != null ? comfort.Partners : "None");
+        inspectBody.text = lines.ToString();
+    }
+
     void UpdateInspectPanel()
     {
         if (inspectPanel == null || bm == null || bm.grid == null) return;
         var piece = bm.OverviewOn ? bm.Inspected : null;
-        bool show = piece != null && bm.grid.TryDescribe(piece, out var info);
+        var furniture = piece as FurniturePiece;
+        GridSystem.PieceInfo info = default;
+        bool show = furniture != null || (piece != null && bm.grid.TryDescribe(piece, out info));
         if (inspectPanel.gameObject.activeSelf != show) inspectPanel.gameObject.SetActive(show);
         if (!show) { inspectShown = null; return; }
 
@@ -108,7 +154,7 @@ public partial class GameUI
         if (piece == inspectShown && Time.unscaledTime < inspectRefreshAt) return;
         inspectShown = piece;
         inspectRefreshAt = Time.unscaledTime + 0.3f;
-        bm.grid.TryDescribe(piece, out info);
+        if (furniture != null) { InspectFurniture(furniture); return; }
 
         inspectTitle.text = info.title;
         inspectSwatch.color = new Color(info.color.r, info.color.g, info.color.b, 1f);
