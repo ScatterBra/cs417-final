@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
@@ -36,6 +37,10 @@ public class ClientEvaluationPlayModeTests
             if (b.name == name && b.isActiveAndEnabled) { b.onClick.Invoke(); return true; }
         return false;
     }
+
+    static bool VisibleLine(string prefix) =>
+        Object.FindObjectsByType<TMPro.TMP_Text>().Any(label =>
+            label.isActiveAndEnabled && label.alpha >= .99f && label.text.StartsWith(prefix));
 
     static IEnumerator Until(System.Func<bool> cond, float seconds, string what)
     {
@@ -130,6 +135,7 @@ public class ClientEvaluationPlayModeTests
                 ClientTourDirector.Instance.Skip();
             }
             yield return Until(() => ui.SubmitState == GameUI.SubmissionState.Report, 5f, "the report");
+            yield return Until(() => VisibleLine("COMMISSION REPORT  /  READY"), 3f, "the new report stamp");
 
             // the report reads the frozen result; leaving it changes nothing
             Assert.AreSame(frozen, mission.LastResult);
@@ -138,6 +144,36 @@ public class ClientEvaluationPlayModeTests
             Assert.AreEqual(GameUI.SubmissionState.Idle, ui.SubmitState);
             Assert.IsFalse(ClientBriefPanel.ModalOpen);
             Assert.AreEqual(xp, mission.CareerXP);
+
+            // Reopen the same frozen report to exercise its other exit without paying twice.
+            Call(ui, "ShowSubmissionReport");
+            yield return null; // let Unity remove the previous modal
+            Assert.IsFalse(VisibleLine("COMMISSION REPORT  /  READY"), "reopening a report should not announce it again");
+            Assert.IsTrue(Press("Button_Collect & next"));
+            int rewards = grid.GetCatalog().Count(item => item.unlockXP > xp - mission.EarnedXP && item.unlockXP <= xp);
+            if (mission.NewTrophies != 0)
+                yield return Until(() => VisibleLine("Added to trophy shelf:"), 5f, "the trophy shelf update");
+            yield return Until(() => VisibleLine("New client invitation:") || VisibleLine("Next clients:"), 5f, "the client choices");
+            if (rewards > 0)
+            {
+                yield return Until(() => VisibleLine("Unlocked:"), 5f, "the catalog threshold reveal");
+                Assert.IsTrue(Press("Btn_Reveal furniture"));
+                yield return null;
+                var display = Object.FindAnyObjectByType<CareerRewardDisplay>();
+                Assert.IsNotNull(display, "the reward card displays the catalog model");
+                var preview = display.GetComponent<UnityEngine.UI.RawImage>().texture as RenderTexture;
+                Assert.IsTrue(preview != null && preview.IsCreated(), "the reward camera rendered the display");
+                var sound = GameObject.Find("Reward display speaker").GetComponent<AudioSource>();
+                Assert.AreEqual(1f, sound.spatialBlend);
+                Assert.IsNotNull(sound.clip);
+                for (int card = 1; card < rewards; card++) Assert.IsTrue(Press("Btn_Next unlock"));
+            }
+            Assert.IsTrue(Press("Btn_Next commission"));
+            int next = mission.LevelIndex + 1;
+            Assert.IsTrue(Press("Btn_" + MissionManager.Levels[next].name), "the client choice opens");
+            Assert.AreEqual(next, mission.LevelIndex);
+            Assert.AreEqual(xp, mission.CareerXP, "collecting and choosing a client must not pay twice");
+            Assert.GreaterOrEqual(MissionManager.ReadCareerTotals().stars, frozen.stars);
 
             yield return new ExitPlayMode();
         }

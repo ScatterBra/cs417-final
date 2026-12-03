@@ -105,12 +105,20 @@ public class MissionManager : MonoBehaviour
         catch (Exception) { return null; }
     }
 
-    public static int SavedCareerXP()
+    public static (int xp, int stars) ReadCareerTotals()
     {
-        int total = 0;
-        for (int i = 0; i < Levels.Length; i++) total += ReadSave(i)?.bestLevelXP ?? 0;
-        return total;
+        int xp = 0, stars = 0;
+        for (int i = 0; i < Levels.Length; i++)
+        {
+            var save = ReadSave(i);
+            if (save == null) continue;
+            xp += save.bestLevelXP;
+            stars += save.bestStars;
+        }
+        return (xp, stars);
     }
+
+    public static int SavedCareerXP() => ReadCareerTotals().xp;
 
     public static LevelStatus PeekLevel(int level)
     {
@@ -259,6 +267,9 @@ public class MissionManager : MonoBehaviour
         lastScore = res.score;
         lastMaxScore = res.maxScore;
         LastPassed = res.passed;
+        bool improved = lastMaxScore > 0 && (bestMax == 0 ||
+            (long)lastScore * bestMax > (long)bestScore * lastMaxScore);
+        bool personalBest = passedCurrent && bestMax > 0 && improved;
         passedCurrent |= LastPassed;
         EarnedXP = 0;
         if (LastPassed && StoryActive)
@@ -267,7 +278,7 @@ public class MissionManager : MonoBehaviour
             bestLevelXP += EarnedXP;
             CareerXP += EarnedXP;
         }
-        if (lastMaxScore > 0 && (bestMax == 0 || (float)lastScore / lastMaxScore > (float)bestScore / bestMax))
+        if (improved)
         {
             bestScore = lastScore;
             bestMax = lastMaxScore;
@@ -275,7 +286,27 @@ public class MissionManager : MonoBehaviour
         if (LastPassed && (int)res.rank > bestRank) bestRank = (int)res.rank;
         if (LastPassed && res.stars > bestStars) bestStars = res.stars;
         Persist();
-        if (StoryActive && LastPassed) RecordTrophies();
+        if (StoryActive)
+        {
+            Trophy bonuses = 0;
+            if (!IsTutorial)
+            {
+                const string lastClientKey = "career.lastAcceptedClient";
+                int previousClient = PlayerPrefs.GetInt(lastClientKey, -1);
+                if (LastPassed && previousClient >= 0 && previousClient != LevelIndex)
+                    bonuses |= Trophy.BackToBack;
+                int nextClient = LastPassed ? LevelIndex : -1;
+                if (nextClient != previousClient)
+                {
+                    PlayerPrefs.SetInt(lastClientKey, nextClient);
+                    PlayerPrefs.Save();
+                }
+                if (personalBest) bonuses |= Trophy.PersonalBest;
+                if (res.budget > 0 && 4L * (res.budget - res.cost) >= res.budget)
+                    bonuses |= Trophy.Thrifty;
+            }
+            if (LastPassed) RecordTrophies(bonuses);
+        }
     }
 
     int bestRank, bestStars;
@@ -349,14 +380,18 @@ public class MissionManager : MonoBehaviour
         return $"+{EarnedXP} XP / {CareerXP} total. " + BriefGenerator.Verdict(pct);
     }
 
-    [Flags] public enum Trophy { FirstHome = 1, Excellence = 2, Daylight = 4, Budget = 8, AllClients = 16 }
+    [Flags] public enum Trophy
+    {
+        FirstHome = 1, Excellence = 2, Daylight = 4, Budget = 8, AllClients = 16,
+        BackToBack = 32, PersonalBest = 64, Thrifty = 128
+    }
     public static Trophy Trophies => (Trophy)PlayerPrefs.GetInt("career.trophies", 0);
     public Trophy NewTrophies { get; private set; }
 
-    void RecordTrophies()
+    void RecordTrophies(Trophy bonuses)
     {
         Trophy previous = Trophies;
-        Trophy earned = Trophy.FirstHome;
+        Trophy earned = Trophy.FirstHome | bonuses;
         if (lastScore >= lastMaxScore * 0.9f) earned |= Trophy.Excellence;
         int remaining = LastResult != null ? LastResult.budget - LastResult.cost : Current.budget - grid.ComputeTotalCost();
         if (remaining > 0 && remaining <= Current.budget / 100) earned |= Trophy.Budget;
