@@ -40,6 +40,7 @@ public enum FurnitureCategory
 public class FurnitureItem : ScriptableObject
 {
     public string displayName;
+    public bool workshopReward;
     public Vector3 size = new Vector3(1f, 0.75f, 1f); // x = width, y = height, z = depth (meters)
     public Color color = Color.white;                 // placeholder box color
     public bool prefersWall;                          // wall magnet (beds, wardrobes, sofas)

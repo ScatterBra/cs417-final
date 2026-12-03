@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 868c7c2c3b8884900ba70082bae83cf8, type: 3}
+  m_Name: ArcLamp
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureItem
+  displayName: Studio Arc Lamp
+  size: {x: 1, y: 1.65, z: 0.5}
+  color: {r: 0.9, g: 0.85, b: 0.6, a: 1}
+  prefersWall: 0
+  prefab: {fileID: 100000, guid: ae16637cc2784a5cb3306845b85278ab, type: 3}
+  price: 0
+  roomHint: living
+  category: 2
+  workshopReward: 1

@@ -28,6 +28,8 @@ public class InteriorDecorationCatalog : MonoBehaviour
     FurnitureCategory catalogCategory;
     bool catalogSortByPrice;
     int catalogPage;
+    Button move, amber, teal;
+    InteriorWorkshop workshop;
 
     /// <summary>Join the shared canvas so desktop and VR use the same catalog.</summary>
     public void Initialize(GameUI owner, BuildManager manager, Transform canvasRoot, TMP_FontAsset secondaryFont)
@@ -44,7 +46,9 @@ public class InteriorDecorationCatalog : MonoBehaviour
         transform.SetParent(canvasRoot, false);
         CreateLayout();
         initialized = true;
+        workshop = InteriorWorkshop.Instance;
         BuildControls();
+        if (workshop != null) workshop.UnlocksChanged += RefreshUnlocks;
     }
 
     /// <summary>Serialized layout containers are also visible when editing the prefab.</summary>
@@ -112,9 +116,44 @@ public class InteriorDecorationCatalog : MonoBehaviour
         });
         catalogPrevious.GetComponentInChildren<TMP_Text>().fontSize = 18;
         catalogNext.GetComponentInChildren<TMP_Text>().fontSize = 18;
+        ui.MakeButton(catalogBody, "Inspect kit", new Vector2(-296, 199), new Vector2(144, 50),
+            () => { FinishInspectionKit.Toggle(ui); if (FinishInspectionKit.IsOpen) SetVisible(false); }).GetComponentInChildren<TMP_Text>().fontSize = 19;
+        ui.MakeButton(catalogBody, "Samples", new Vector2(296, 199), new Vector2(144, 50),
+            () => { InteriorSamples.Toggle(ui); if (InteriorSamples.IsOpen) SetVisible(false); }).GetComponentInChildren<TMP_Text>().fontSize = 19;
+        move = EditButton("Move", -144, FurnitureFinish.Original);
+        amber = EditButton("Amber", 0, FurnitureFinish.Amber);
+        teal = EditButton("Teal", 144, FurnitureFinish.Teal);
+        RefreshUnlocks();
+        catalogPanel.gameObject.SetActive(false);
+    }
+
+    Button EditButton(string label, float x, FurnitureFinish finish)
+    {
+        var button = ui.MakeButton(catalogBody, label, new Vector2(x, 199), new Vector2(136, 50), () =>
+        {
+            bm.BeginFurnitureEdit(finish);
+            SetVisible(false);
+            ui.TeachPlacement(finish == FurnitureFinish.Original ? "move" : "finish");
+        });
+        return button;
+    }
+
+    void RefreshUnlocks()
+    {
+        bool canMove = workshop != null && workshop.MoveUnlocked;
+        bool canFinish = workshop != null && workshop.FinishUnlocked;
+        move.gameObject.SetActive(canMove);
+        amber.gameObject.SetActive(canFinish);
+        teal.gameObject.SetActive(canFinish);
+        if (workshop == null || !workshop.PremiumUnlocked)
+            pinnedFurniture.RemoveAll(item => item.workshopReward);
         RefreshCatalog();
         RefreshQuickBar();
-        catalogPanel.gameObject.SetActive(false);
+    }
+
+    void OnDestroy()
+    {
+        if (workshop != null) workshop.UnlocksChanged -= RefreshUnlocks;
     }
 
     void FilterFurniture(FurnitureCategory category)
@@ -128,7 +167,8 @@ public class InteriorDecorationCatalog : MonoBehaviour
     {
         filteredFurniture.Clear();
         foreach (var item in bm.grid.GetCatalog())
-            if (item != null && (catalogCategory == FurnitureCategory.Auto || item.CatalogCategory == catalogCategory))
+            if (item != null && (!item.workshopReward || (workshop != null && workshop.PremiumUnlocked))
+                && (catalogCategory == FurnitureCategory.Auto || item.CatalogCategory == catalogCategory))
                 filteredFurniture.Add(item);
         filteredFurniture.Sort((a, b) =>
         {
@@ -141,7 +181,7 @@ public class InteriorDecorationCatalog : MonoBehaviour
         int pages = Mathf.Max(1, Mathf.CeilToInt(filteredFurniture.Count / (float)CatalogPageSize));
         catalogPage = Mathf.Clamp(catalogPage, 0, pages - 1);
         catalogSortLabel.text = catalogSortByPrice ? "Sort: Price" : "Sort: Name";
-        string xp = bm.WorkshopMode ? "   |   Workshop: all items" : bm.FreeMode ? "" : $"   |   {bm.FurnitureXP} XP";
+        string xp = bm.WorkshopMode ? "   |   Workshop: XP unlocked" : bm.FreeMode ? "" : $"   |   {bm.FurnitureXP} XP";
         catalogPageLabel.text = $"{filteredFurniture.Count} items   |   {catalogPage + 1} / {pages}{xp}";
         catalogPrevious.interactable = catalogPage > 0;
         catalogNext.interactable = catalogPage + 1 < pages;
@@ -173,11 +213,14 @@ public class InteriorDecorationCatalog : MonoBehaviour
             title.textWrappingMode = TextWrappingModes.NoWrap;
             title.overflowMode = TextOverflowModes.Ellipsis;
             title.raycastTarget = false;
-            string price = available ? $"${item.price:N0}" : $"Unlock: {item.unlockXP} XP";
+            string price = available ? $"${item.price:N0}  {item.size.x:0.##} x {item.size.z:0.##} m" : $"Unlock: {item.unlockXP} XP";
             var stats = item.stats;
             var details = ui.MakeLabel(select.transform,
                 $"{price}\nComfort {stats.comfort} / Utility {stats.utility}\nDesign {stats.design} / Trend {stats.trendiness}",
                 13, new Vector2(6f, -12f), new Vector2(146f, 51f));
+            details.enableAutoSizing = true;
+            details.fontSizeMin = 10;
+            details.fontSizeMax = 13;
             details.raycastTarget = false;
             bool pinned = pinnedFurniture.Contains(item);
             var pin = ui.MakeButton(card, pinned ? "Unpin" : "Pin", new Vector2(82f, 0f), new Vector2(64f, 58f),
@@ -192,7 +235,8 @@ public class InteriorDecorationCatalog : MonoBehaviour
 
     void ToggleFurniturePin(FurnitureItem item)
     {
-        if (pinnedFurniture.Contains(item))
+        bool adding = !pinnedFurniture.Contains(item);
+        if (!adding)
         {
             pinnedFurniture.Remove(item);
             ui.ShowToast(item.DisplayName + " unpinned");
@@ -209,19 +253,46 @@ public class InteriorDecorationCatalog : MonoBehaviour
         }
         RefreshCatalog();
         RefreshQuickBar();
+        if (adding) ui.TeachOnce("quick", quickBar, "Pinned pieces stay on this row while you decorate.", -57);
     }
 
     void RefreshQuickBar()
     {
         ClearCatalogChildren(quickBar);
         ui.MakeButton(quickBar, "Browse", new Vector2(300f, 0f), new Vector2(132f, 52f), () =>
-            catalogBody.gameObject.SetActive(!catalogBody.gameObject.activeSelf)).GetComponentInChildren<TMP_Text>().fontSize = 20;
-        if (pinnedFurniture.Count == 0)
-            ui.MakeLabel(quickBar, "Pin favorites in Browse for quick access.", 20,
-                new Vector2(-72f, 0f), new Vector2(570f, 48f), fontSerif).raycastTarget = false;
-        for (int i = 0; i < pinnedFurniture.Count; i++)
         {
-            var item = pinnedFurniture[i];
+            bool open = !catalogBody.gameObject.activeSelf;
+            catalogBody.gameObject.SetActive(open);
+            if (open) ui.TeachOnce("catalog", catalogBody, "Choose a category, then select a piece or pin a favorite.", 252);
+        }).GetComponentInChildren<TMP_Text>().fontSize = 20;
+        string sample = InteriorSamples.QuickLabel(bm);
+        if (!string.IsNullOrEmpty(sample))
+        {
+            var packed = ui.MakeButton(quickBar, sample, new Vector2(455f, 0f), new Vector2(148f, 52f), () =>
+            {
+                InteriorSamples.OpenPinned(ui);
+                if (InteriorSamples.IsOpen) SetVisible(false);
+            });
+            packed.name = "Quick_PackedSwatch";
+            var label = packed.GetComponentInChildren<TMP_Text>();
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 13f;
+            label.fontSizeMax = 20f;
+        }
+        // Show starter choices on first use. The player's first pin replaces the suggestions.
+        var shortcuts = pinnedFurniture;
+        if (shortcuts.Count == 0)
+        {
+            shortcuts = new List<FurnitureItem>();
+            foreach (var starter in new[] { "Chair", "Table", "Lamp" })
+            {
+                var candidate = bm.grid.FindItem(starter);
+                if (candidate != null) shortcuts.Add(candidate);
+            }
+        }
+        for (int i = 0; i < shortcuts.Count; i++)
+        {
+            var item = shortcuts[i];
             var button = ui.MakeButton(quickBar, item.DisplayName, new Vector2(-298f + i * 146f, 0f),
                 new Vector2(138f, 52f), () => ChooseFurniture(item), fontSerif);
             button.name = "Quick_" + item.name;
@@ -238,6 +309,7 @@ public class InteriorDecorationCatalog : MonoBehaviour
     {
         if (!bm.FurnitureUnlocked(item)) return;
         bm.SelectFurniture(item);
+        ui.TeachPlacement("preview");
         catalogBody.gameObject.SetActive(false);
         ui.ShowToast(item.DisplayName + ": tap to preview.");
     }
@@ -258,10 +330,18 @@ public class InteriorDecorationCatalog : MonoBehaviour
         RefreshQuickBar();
     }
 
-    public void ToggleVisible()
+    public void ToggleVisible(bool quickAccess = false)
     {
         if (catalogPanel == null) return;
-        SetVisible(!catalogPanel.gameObject.activeSelf);
+        bool opening = !catalogPanel.gameObject.activeSelf;
+        if (opening && quickAccess)
+        {
+            catalogPanel.gameObject.SetActive(true);
+            catalogBody.gameObject.SetActive(false);
+            RefreshIfOpen();
+            ui.TeachOnce("quick-open", quickBar, "Choose a shortcut, or open Browse for the full catalog.", 62);
+        }
+        else SetVisible(opening);
     }
 
     public void SetVisible(bool visible)
@@ -272,6 +352,7 @@ public class InteriorDecorationCatalog : MonoBehaviour
         {
             catalogBody.gameObject.SetActive(true);
             RefreshIfOpen();
+            ui.TeachOnce("catalog", catalogBody, "Choose a category, then select a piece or pin a favorite.", 252);
         }
     }
 }

@@ -76,6 +76,14 @@ public class ClientBriefPanel : MonoBehaviour
     TextMeshProUGUI counterLabel;
     RectTransform barFill;
     RectTransform panel;
+    TextMeshProUGUI tagLabel, titleLabel;
+    RectTransform nextClientButton;
+    RectTransform briefTab;
+    TMP_Text briefTabLabel;
+    bool editingOverlay, briefExpanded, overlayBlocked;
+    float currentTextScale = 1f;
+    RectTransform viewport, content, submitButton;
+    TMP_Text scrollHint;
     int clientIndex;
     bool built;
     bool visible;
@@ -99,6 +107,10 @@ public class ClientBriefPanel : MonoBehaviour
 
     void Awake() => Build();
 
+    // XR interactors finish registering their shared input module when the scene loads.
+    // Supply a desktop fallback after that registration, before the first input update.
+    void Start() => EnsureEventSystem();
+
     /// <summary>Creates the Canvas UI under this object (idempotent).</summary>
     public void Build()
     {
@@ -115,29 +127,71 @@ public class ClientBriefPanel : MonoBehaviour
         scaler.referenceResolution = new Vector2(1280, 720);
         canvasGo.AddComponent<GraphicRaycaster>();
 
-        EnsureEventSystem();
         visible = !startHidden;
+        BuildCompactTab();
         BuildPanel();
     }
 
-    public void SetVisible(bool v)
+    void BuildCompactTab()
     {
-        visible = v;
-        if (panel != null) panel.gameObject.SetActive(v);
+        briefTab = NewUI("ClientBriefTab", Canvas.transform);
+        briefTab.anchorMin = briefTab.anchorMax = briefTab.pivot = panelAnchor;
+        briefTab.anchoredPosition = panelOffset;
+        briefTab.sizeDelta = new Vector2(150f, 38f);
+        briefTab.gameObject.AddComponent<Image>().color = PanelColor;
+        briefTab.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+        {
+            briefExpanded = !briefExpanded;
+            ShowBriefPanel();
+        });
+        float y = 0f;
+        briefTabLabel = NewText("Label", briefTab, "Client brief", 18f, Color.white, ref y, 38f);
+        briefTabLabel.rectTransform.offsetMin = new Vector2(0f, -38f);
+        briefTabLabel.rectTransform.offsetMax = Vector2.zero;
+        briefTabLabel.alignment = TextAlignmentOptions.Center;
+        briefTabLabel.raycastTarget = false;
+        briefTab.gameObject.SetActive(false);
+    }
+
+    public void SetEditingOverlay(bool editing, bool blocked)
+    {
+        if (editing == editingOverlay && blocked == overlayBlocked) return;
+        if (editing != editingOverlay) briefExpanded = false;
+        editingOverlay = editing;
+        overlayBlocked = blocked;
+        ShowBriefPanel();
+    }
+
+    void ShowBriefPanel()
+    {
+        if (panel == null || briefTab == null) return;
+        bool show = visible && !overlayBlocked;
+        bool showTab = show && editingOverlay;
+        briefTab.gameObject.SetActive(showTab);
+        briefTabLabel.text = briefExpanded ? "Hide brief" : "Client brief";
+        panel.anchoredPosition = panelOffset + (showTab ? Vector2.down * 42f : Vector2.zero);
+        panel.gameObject.SetActive(show && (!editingOverlay || briefExpanded));
+    }
+
+    public void SetVisible(bool value)
+    {
+        visible = value;
+        briefExpanded = value && editingOverlay;
+        ShowBriefPanel();
     }
 
     public void ToggleVisible() => SetVisible(!visible);
 
-    /// <summary>Move the panel (e.g. under the button that opens it).</summary>
     public void SetPlacement(Vector2 anchor, Vector2 offset)
     {
         panelAnchor = anchor;
         panelOffset = offset;
-        if (panel != null)
-        {
-            panel.anchorMin = panel.anchorMax = panel.pivot = anchor;
-            panel.anchoredPosition = offset;
-        }
+        if (panel == null) return;
+        panel.anchorMin = panel.anchorMax = panel.pivot = anchor;
+        briefTab.anchorMin = briefTab.anchorMax = briefTab.pivot = anchor;
+        briefTab.anchoredPosition = offset;
+        FitTextRows(currentTextScale);
+        ShowBriefPanel();
     }
 
     /// <summary>Show an outside brief (e.g. the current story job) in this panel.
@@ -200,6 +254,7 @@ public class ClientBriefPanel : MonoBehaviour
         verdictPassed = passed;
         canAdvance = passed && nextAvailable;
         ApplyVerdict();
+        FitTextRows(currentTextScale);
     }
 
     void ApplyVerdict()
@@ -249,6 +304,7 @@ public class ClientBriefPanel : MonoBehaviour
     {
         if (panel != null)
         {
+            panel.gameObject.SetActive(false);
             if (Application.isPlaying) Destroy(panel.gameObject);
             else DestroyImmediate(panel.gameObject);
         }
@@ -263,13 +319,15 @@ public class ClientBriefPanel : MonoBehaviour
         float y = -18;
         string tagText = HasExternal ? "UIKEA / CLIENT BRIEF  CURRENT JOB"
                                      : $"UIKEA / CLIENT BRIEF  {clientIndex + 1}/{ClientCount}";
-        var tag = NewText("Tag", panel, tagText, 15, TextColor * 0.8f, ref y, 22);
-        tag.fontStyle = FontStyles.UpperCase;
-        NewText("ClientName", panel, CurrentClientName, 28, TitleColor, ref y, 44).fontStyle = FontStyles.Bold;
+        tagLabel = NewText("Tag", panel, tagText, 15, TextColor * 0.8f, ref y, 22);
+        tagLabel.fontStyle = FontStyles.UpperCase;
+        titleLabel = NewText("ClientName", panel, CurrentClientName, 28, TitleColor, ref y, 44);
+        titleLabel.fontStyle = FontStyles.Bold;
 
         // "Next Client" button in the header (top-right of the panel); story jobs
         // advance through the mission flow instead
         var nextBtn = NewUI("NextClientButton", panel);
+        nextClientButton = nextBtn;
         nextBtn.gameObject.SetActive(!HasExternal);
         nextBtn.anchorMin = nextBtn.anchorMax = nextBtn.pivot = new Vector2(1, 1);
         nextBtn.anchoredPosition = new Vector2(-14, -14);
@@ -285,12 +343,11 @@ public class ClientBriefPanel : MonoBehaviour
 
         // Requirement rows (and an outside brief's wishes) sit in a scroll list of
         // bounded height, so a long brief never pushes the panel off screen.
-        float listTop = y;
-        var viewport = NewUI("RequirementList", panel);
+        viewport = NewUI("RequirementList", panel);
         viewport.anchorMin = new Vector2(0, 1); viewport.anchorMax = new Vector2(1, 1); viewport.pivot = new Vector2(0.5f, 1);
         viewport.gameObject.AddComponent<RectMask2D>();
         viewport.gameObject.AddComponent<Image>().color = Color.clear; // drag target for scrolling
-        var content = NewUI("Content", viewport);
+        content = NewUI("Content", viewport);
         content.anchorMin = new Vector2(0, 1); content.anchorMax = new Vector2(1, 1); content.pivot = new Vector2(0.5f, 1);
         content.offsetMin = content.offsetMax = Vector2.zero;
 
@@ -320,31 +377,17 @@ public class ClientBriefPanel : MonoBehaviour
             }
         }
 
-        float contentH = -ly;
-        float viewH = Mathf.Min(contentH, maxListHeight);
-        content.sizeDelta = new Vector2(0, contentH);
-        viewport.offsetMin = new Vector2(0, listTop - viewH);
-        viewport.offsetMax = new Vector2(0, listTop);
         var scroll = viewport.gameObject.AddComponent<ScrollRect>();
         scroll.content = content;
         scroll.viewport = viewport;
         scroll.horizontal = false;
         scroll.movementType = ScrollRect.MovementType.Clamped;
         scroll.scrollSensitivity = 28;
-        y = listTop - viewH;
-        bool overflow = contentH > viewH + 1;
-
-        y -= 6;
-        float counterY = y;
         counterLabel = NewText("RequirementsCounter", panel, "", 20, TitleColor, ref y, 30);
         counterLabel.fontStyle = FontStyles.Bold;
-        if (overflow) // tell the player the list goes on
-        {
-            float hy = counterY;
-            var hint = NewText("ScrollHint", panel, "scroll for more ▾", 15, TextColor * 0.7f, ref hy, 30);
-            hint.alignment = TextAlignmentOptions.MidlineRight;
-            hint.raycastTarget = false;
-        }
+        scrollHint = NewText("ScrollHint", panel, "Scroll for more", 15, TextColor * 0.7f, ref y, 30);
+        scrollHint.alignment = TextAlignmentOptions.MidlineRight;
+        scrollHint.raycastTarget = false;
 
         var barBg = NewUI("ProgressBar", panel);
         barBg.anchorMin = new Vector2(0, 1); barBg.anchorMax = new Vector2(1, 1); barBg.pivot = new Vector2(0, 1);
@@ -358,7 +401,7 @@ public class ClientBriefPanel : MonoBehaviour
 
         // job footer: live score on the left, Submit (+ Next Level) on the right,
         // the client's verdict after a Submit underneath
-        scoreLabel = null; verdictLabel = null; nextLevelButton = null;
+        scoreLabel = null; verdictLabel = null; nextLevelButton = null; submitButton = null;
         if (HasExternal)
         {
             y -= 14;
@@ -366,7 +409,7 @@ public class ClientBriefPanel : MonoBehaviour
             scoreLabel = NewText("Score", panel, "", 22, TitleColor, ref y, 34);
             scoreLabel.fontStyle = FontStyles.Bold;
             scoreLabel.raycastTarget = false;
-            FooterButton("SubmitButton", "Submit", 20, rowY, 110, new Color(0.30f, 0.55f, 0.42f, 0.95f), () => onSubmit?.Invoke());
+            submitButton = FooterButton("SubmitButton", "Submit", 20, rowY, 110, new Color(0.30f, 0.55f, 0.42f, 0.95f), () => onSubmit?.Invoke());
             nextLevelButton = FooterButton("NextLevelButton", "Next Level", 140, rowY, 130, ButtonColor * 2f,
                 () => onNextLevel?.Invoke()).gameObject;
             y -= 6;
@@ -382,6 +425,69 @@ public class ClientBriefPanel : MonoBehaviour
         panel.gameObject.SetActive(visible);
 
         Refresh();
+        FitTextRows(currentTextScale);
+        ShowBriefPanel();
+    }
+
+    // Header controls share the first row; the following rows reserve their actual wrapped
+    // height. This also accommodates longer client names and independently authored briefs.
+    public void FitTextRows(float textScale)
+    {
+        currentTextScale = textScale;
+        if (panel == null || barFill == null || viewport == null) return;
+        // The adjacent catalog needs its top controls clear even at the largest preset.
+        float width = panelSize.x * Mathf.Lerp(1f, textScale, .4f);
+        float y = -10f;
+        nextClientButton.sizeDelta = new Vector2(120, 28) * textScale;
+        float headerRight = HasExternal ? 20f : 22f + nextClientButton.sizeDelta.x;
+        float bodyWidth = width - 40f;
+        FitRow(tagLabel, headerRight, width - 20f - headerRight, nextClientButton.sizeDelta.y, ref y);
+        y -= 3f;
+        FitRow(titleLabel, 20f, bodyWidth, 34f, ref y);
+        float listY = 0;
+        foreach (Transform child in content)
+        {
+            var row = child.GetComponent<TMP_Text>();
+            if (row != null) FitRow(row, 20f, bodyWidth, 28f, ref listY);
+        }
+        float viewHeight = Mathf.Min(-listY, maxListHeight);
+        content.sizeDelta = new Vector2(0, -listY);
+        viewport.offsetMin = new Vector2(0, y - viewHeight);
+        viewport.offsetMax = new Vector2(0, y);
+        y -= viewHeight + 5f;
+        bool scrolls = -listY > viewHeight + 1f;
+        scrollHint.gameObject.SetActive(scrolls);
+        if (scrolls)
+        {
+            float hintY = y;
+            FitRow(scrollHint, 20f, bodyWidth, 28f, ref hintY);
+        }
+        float hintSpace = scrolls ? 132f : 0;
+        FitRow(counterLabel, 20f + hintSpace, bodyWidth - hintSpace, 28f, ref y);
+        var bar = (RectTransform)barFill.parent;
+        bar.offsetMin = new Vector2(20, y - 12);
+        bar.offsetMax = new Vector2(-20, y);
+        y -= 12;
+        if (HasExternal && scoreLabel != null)
+        {
+            y -= 10f;
+            submitButton.anchoredPosition = new Vector2(-20, y);
+            var next = (RectTransform)nextLevelButton.transform;
+            next.anchoredPosition = new Vector2(-140, y);
+            FitRow(scoreLabel, 280f, width - 300f, 36f, ref y);
+            y -= 6f;
+            FitRow(verdictLabel, 20f, bodyWidth, 24f, ref y);
+        }
+        panel.sizeDelta = new Vector2(width, Mathf.Max(panelSize.y, -y + 18f));
+    }
+
+    static void FitRow(TMP_Text text, float rightPadding, float width, float minHeight, ref float y)
+    {
+        float height = Mathf.Max(minHeight, Mathf.Ceil(text.GetPreferredValues(text.text, Mathf.Max(1f, width), Mathf.Infinity).y) + 3f);
+        var rect = text.rectTransform;
+        rect.offsetMin = new Vector2(20f, y - height);
+        rect.offsetMax = new Vector2(-rightPadding, y);
+        y -= height;
     }
 
     public void ToggleRequirement(int index)
@@ -427,7 +533,7 @@ public class ClientBriefPanel : MonoBehaviour
     {
 #if ENABLE_INPUT_SYSTEM
         var kb = Keyboard.current;
-        if (kb == null || !visible) return; // 1-9 are build-tool shortcuts while the brief is closed
+        if (kb == null || panel == null || !panel.gameObject.activeInHierarchy) return; // 1-9 are build-tool shortcuts while the brief is closed
         for (int i = 0; i < Mathf.Min(9, met.Count); i++)
             if (kb[Key.Digit1 + i].wasPressedThisFrame) ToggleRequirement(i);
         if (kb.nKey.wasPressedThisFrame) NextClient();

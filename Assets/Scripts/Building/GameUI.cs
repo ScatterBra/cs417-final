@@ -73,7 +73,7 @@ public partial class GameUI : MonoBehaviour
         fontMono = LoadFontAsset("JetBrainsMono SDF", "JetBrainsMono");
         fontSerif = LoadFontAsset("EBGaramond SDF", "EBGaramond");
 
-        if (EventSystem.current == null)
+        if (EventSystem.current == null && FindAnyObjectByType<EventSystem>() == null)
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
 
         var canvasGo = new GameObject("GameCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -133,6 +133,7 @@ public partial class GameUI : MonoBehaviour
                 : MakeButton(bar, entry.label, new Vector2(x, 0f), new Vector2(bw, bh), onClick);
             toolButtons.Add((entry.tool, btn.GetComponent<Image>(), hasIcon ? Color.white : ButtonColor));
         }
+        gameObject.AddComponent<InteriorWorkshop>().Initialize(this, bm, root);
         InitializeFurnitureCatalog(root);
         BuildFloorStylePanel(root, bh);
         wallStylePanel = BuildKindStylePanel(root, bh, WallOpening.None);
@@ -246,6 +247,7 @@ public partial class GameUI : MonoBehaviour
         var dragRt = (RectTransform)dragLabel.transform;
         dragRt.anchorMin = dragRt.anchorMax = dragRt.pivot = new Vector2(0.5f, 0f);
         dragRt.anchoredPosition = new Vector2(0f, bh + 48f);
+        BuildAccessibility(root);
     }
 
     void Update()
@@ -253,7 +255,9 @@ public partial class GameUI : MonoBehaviour
         if (bm == null) return;
         if (furniturePlacementHint != null)
         {
-            furniturePlacementHint.text = bm.FurniturePlacementHint;
+            string placement = bm.FurniturePlacementHint;
+            furniturePlacementHint.text = placement.Length == 0 && bm.SessionStarted && !MenuOpen && !InteriorModalOpen &&
+                Time.unscaledTime < showComfortUntil ? comfortNotice : placement;
             furnitureHintBackground.enabled = furniturePlacementHint.text.Length > 0;
         }
         if (bm.tool != BuildManager.Tool.Furniture) SetCatalogVisible(false);
@@ -322,19 +326,19 @@ public partial class GameUI : MonoBehaviour
         resetDialog.offsetMin = resetDialog.offsetMax = Vector2.zero;
         dimGo.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f); // also eats clicks
 
-        var panel = MakePanel(resetDialog, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(560f, 270f));
+        var panel = MakePanel(resetDialog, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(640f, 292f));
         panel.GetComponent<Image>().color = new Color(PanelColor.r, PanelColor.g, PanelColor.b, 0.94f);
 
-        var title = MakeLabel(panel, "Restart this plot?", 32, new Vector2(0f, 88f), new Vector2(500f, 44f));
+        var title = MakeLabel(panel, "Reset this plot?", 32, new Vector2(0f, 88f), new Vector2(500f, 44f));
         title.fontStyle = FontStyles.Bold;
         var body = MakeLabel(panel,
-            "Every floor, wall, door, stair, roof and piece of furniture on this plot will be removed.\n"
-            + "Your last manual Save is kept, so Load can bring it back.",
-            21, new Vector2(0f, 14f), new Vector2(500f, 96f), fontSerif);
+            "Restore start brings back the layout you opened this session with. Clear plot removes all pieces. Both keep your manual save.",
+            21, new Vector2(0f, 14f), new Vector2(578f, 105f), fontSerif);
         body.lineSpacing = 6f;
 
-        MakeButton(panel, "Cancel", new Vector2(-110f, -82f), new Vector2(180f, 56f), () => SetResetDialogVisible(false));
-        var clearBtn = MakeButton(panel, "Clear plot", new Vector2(110f, -82f), new Vector2(180f, 56f), () =>
+        MakeButton(panel, "Cancel", new Vector2(-202f, -88f), new Vector2(174f, 56f), () => SetResetDialogVisible(false));
+        BuildRecoveryControl(panel);
+        var clearBtn = MakeButton(panel, "Clear plot", new Vector2(202f, -88f), new Vector2(182f, 56f), () =>
         {
             SetResetDialogVisible(false);
             bm.ResetPlot();
@@ -585,6 +589,8 @@ public partial class GameUI : MonoBehaviour
     /// No custom shader involved, so it works under URP + Screen Space Overlay.</summary>
     System.Collections.IEnumerator CaptureMenuBackdrop()
     {
+        // Batch Play Mode has no end-of-frame presentation event.
+        if (Application.isBatchMode) yield break;
         rootCanvas.enabled = false; // this frame renders scene-only
         yield return new WaitForEndOfFrame();
         int w = Mathf.Max(Screen.width, 16), h = Mathf.Max(Screen.height, 16);
@@ -626,6 +632,7 @@ public partial class GameUI : MonoBehaviour
 
     void ReturnToMenu()
     {
+        SetResetDialogVisible(false);
         if (walkCtrl != null && walkCtrl.Walking) walkCtrl.Toggle();
         if (bm != null) bm.EndSession();
         ShowBrief(false);
@@ -754,6 +761,10 @@ public partial class GameUI : MonoBehaviour
 
     public bool MenuOpen => menuPanel != null && menuPanel.gameObject.activeSelf;
 
+    internal bool CanShowFurnitureLessons => !MenuOpen && !InteriorModalOpen && !HistoryOpen &&
+        !IsToolLocked(BuildManager.Tool.Furniture) && (clientBrief == null || !clientBrief.Visible) &&
+        (inspectPanel == null || !inspectPanel.gameObject.activeSelf);
+
     /// <summary>Hide the HUD for the tour (the brief is closed separately).</summary>
     public void SetHudHidden(bool hidden)
     {
@@ -791,9 +802,18 @@ public partial class GameUI : MonoBehaviour
         furnitureCatalog.Initialize(this, bm, root, fontSerif);
     }
 
-    void ToggleCatalog()
+    /// <summary>Shared entry point for the controller shortcut and furniture toolbar.</summary>
+    public void ToggleCatalog() => ToggleCatalog(false);
+
+    public void ToggleCatalog(bool quickAccess)
     {
-        if (furnitureCatalog != null) furnitureCatalog.ToggleVisible();
+        if (bm == null || !bm.SessionStarted || MenuOpen || InteriorModalOpen) return;
+        if (IsToolLocked(BuildManager.Tool.Furniture)) { ShowLockedHint(BuildManager.Tool.Furniture); return; }
+        bm.SetTool(BuildManager.Tool.Furniture);
+        SetFloorStylesVisible(false);
+        openGroup = null;
+        ApplyGroupPanels();
+        if (furnitureCatalog != null) furnitureCatalog.ToggleVisible(quickAccess);
     }
 
     void SetCatalogVisible(bool visible)
