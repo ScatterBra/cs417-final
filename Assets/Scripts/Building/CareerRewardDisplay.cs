@@ -6,11 +6,11 @@ using UnityEngine.UI;
 // catalog prefab, so opening a reward never starts a furniture interaction.
 public sealed class CareerRewardDisplay : MonoBehaviour
 {
-    const int DisplayLayer = 30;
+    static int DisplayLayer => LayerMask.NameToLayer("CareerRewardPreview");
     GameObject stage;
     RenderTexture texture;
     Camera view;
-    Material podiumMaterial, sparkMaterial;
+    Material podiumMaterial;
 
     public void Show(FurnitureItem item)
     {
@@ -106,9 +106,7 @@ public sealed class CareerRewardDisplay : MonoBehaviour
         main.startSize = .065f;
         var emission = particles.emission;
         emission.enabled = false;
-        var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-        sparkMaterial = new Material(shader);
-        particles.GetComponent<ParticleSystemRenderer>().sharedMaterial = sparkMaterial;
+        particles.GetComponent<ParticleSystemRenderer>().sharedMaterial = Resources.Load<Material>("CareerConfetti");
         particles.Play();
         for (int i = 0; i < 24; i++)
         {
@@ -121,6 +119,14 @@ public sealed class CareerRewardDisplay : MonoBehaviour
         }
     }
 
+    void OnEnable()
+    {
+        // Both tour modes reuse the active desktop or XR main camera.
+        var playerView = Camera.main;
+        if (playerView != null) playerView.cullingMask &= ~(1 << DisplayLayer);
+        if (stage != null) stage.SetActive(true);
+    }
+
     void OnDisable() { if (stage != null) stage.SetActive(false); }
     void OnDestroy()
     {
@@ -128,6 +134,5 @@ public sealed class CareerRewardDisplay : MonoBehaviour
         if (stage != null) Destroy(stage);
         if (texture != null) { texture.Release(); Destroy(texture); }
         if (podiumMaterial != null) Destroy(podiumMaterial);
-        if (sparkMaterial != null) Destroy(sparkMaterial);
     }
 }

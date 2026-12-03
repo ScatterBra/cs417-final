@@ -34,7 +34,7 @@ public class ClientEvaluationPlayModeTests
     static bool Press(string name)
     {
         foreach (var b in Object.FindObjectsByType<UnityEngine.UI.Button>())
-            if (b.name == name && b.isActiveAndEnabled) { b.onClick.Invoke(); return true; }
+            if (b.name == name && b.isActiveAndEnabled && b.IsInteractable()) { b.onClick.Invoke(); return true; }
         return false;
     }
 
@@ -151,9 +151,13 @@ public class ClientEvaluationPlayModeTests
             Assert.IsFalse(VisibleLine("COMMISSION REPORT  /  READY"), "reopening a report should not announce it again");
             Assert.IsTrue(Press("Button_Collect & next"));
             int rewards = grid.GetCatalog().Count(item => item.unlockXP > xp - mission.EarnedXP && item.unlockXP <= xp);
+            string advance = rewards > 0 ? "Btn_Reveal furniture" : "Btn_Next commission";
+            Assert.IsFalse(Press(advance), "a fast click must not skip settlement feedback");
             if (mission.NewTrophies != 0)
                 yield return Until(() => VisibleLine("Added to trophy shelf:"), 5f, "the trophy shelf update");
             yield return Until(() => VisibleLine("New client invitation:") || VisibleLine("Next clients:"), 5f, "the client choices");
+            yield return Until(() => Object.FindObjectsByType<UnityEngine.UI.Button>().Any(b =>
+                b.name == advance && b.IsInteractable()), 5f, "the settlement button to enable");
             if (rewards > 0)
             {
                 yield return Until(() => VisibleLine("Unlocked:"), 5f, "the catalog threshold reveal");
@@ -161,6 +165,15 @@ public class ClientEvaluationPlayModeTests
                 yield return null;
                 var display = Object.FindAnyObjectByType<CareerRewardDisplay>();
                 Assert.IsNotNull(display, "the reward card displays the catalog model");
+                var stageView = GameObject.Find("Reward camera").GetComponent<Camera>();
+                Assert.AreEqual(LayerMask.GetMask("CareerRewardPreview"), stageView.cullingMask);
+                Assert.AreEqual(0, Camera.main.cullingMask & stageView.cullingMask);
+                var confetti = GameObject.Find("Reward confetti").GetComponent<ParticleSystemRenderer>();
+                Assert.AreEqual("Universal Render Pipeline/Particles/Unlit", confetti.sharedMaterial.shader.name);
+                display.gameObject.SetActive(false);
+                Assert.IsFalse(stageView.isActiveAndEnabled);
+                display.gameObject.SetActive(true);
+                Assert.IsTrue(stageView.isActiveAndEnabled);
                 var preview = display.GetComponent<UnityEngine.UI.RawImage>().texture as RenderTexture;
                 Assert.IsTrue(preview != null && preview.IsCreated(), "the reward camera rendered the display");
                 var sound = GameObject.Find("Reward display speaker").GetComponent<AudioSource>();

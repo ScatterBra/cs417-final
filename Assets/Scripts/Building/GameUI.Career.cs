@@ -92,18 +92,20 @@ public partial class GameUI
             if (newClientInvite) invitation.alpha = 0;
         }
         TMP_Text unlock = null;
+        Button advance;
         if (unlocked.Length > 0)
         {
             unlock = StudioLine(sheet, "", -122, 24);
-            StudioButton(sheet, "Reveal furniture", 0, -264, 320, () => RevealItem(unlocked, 0));
+            advance = StudioButton(sheet, "Reveal furniture", 0, -264, 320, () => RevealItem(unlocked, 0));
         }
-        else StudioButton(sheet, CareerContinueLabel, 0, -264, 300, GoToNextLevel);
+        else advance = StudioButton(sheet, CareerContinueLabel, 0, -264, 300, GoToNextLevel);
+        advance.interactable = false;
         StartCoroutine(CountSettlement(tally, fill, previousXP, mission.CareerXP, remaining, target,
-            unlocked, unlock, trophy, newClientInvite ? invitation : null));
+            unlocked, unlock, trophy, newClientInvite ? invitation : null, advance));
     }
 
     IEnumerator CountSettlement(TMP_Text tally, RectTransform fill, int start, int end, int cash, int target,
-        FurnitureItem[] items, TMP_Text unlock, TMP_Text trophy, TMP_Text invitation)
+        FurnitureItem[] items, TMP_Text unlock, TMP_Text trophy, TMP_Text invitation, Button advance)
     {
         float t = 0;
         int reached = 0;
@@ -129,6 +131,7 @@ public partial class GameUI
         }
         if (trophy != null) yield return RevealCareerCue(trophy, CareerCue.Trophy);
         if (invitation != null) yield return RevealCareerCue(invitation, CareerCue.Invitation);
+        if (advance != null) advance.interactable = true;
     }
 
     IEnumerator RevealCareerCue(TMP_Text label, CareerCue cue)
