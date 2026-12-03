@@ -20,6 +20,11 @@ MonoBehaviour:
   price: 2600
   roomHint: bathroom
   category: 5
+  functionTags:
+  - bathe
+  styleTags:
+  - natural
+  - japanese
   workshopReward: 0
   stats: {comfort: 5, utility: 4, design: 4, trendiness: 3}
-  unlockXP: 1100
+  unlockXP: 0

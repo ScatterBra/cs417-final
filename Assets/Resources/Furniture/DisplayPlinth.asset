@@ -20,6 +20,10 @@ MonoBehaviour:
   price: 950
   roomHint: dining
   category: 3
+  functionTags:
+  - display
+  styleTags:
+  - modern
   stats:
     comfort: 0
     utility: 3

@@ -20,10 +20,16 @@ MonoBehaviour:
   price: 950
   roomHint:
   category: 2
+  functionTags:
+  - books
+  - storage
+  styleTags:
+  - natural
+  - cozy
   workshopReward: 0
   stats:
     comfort: 2
     utility: 4
     design: 3
     trendiness: 1
-  unlockXP: 450
+  unlockXP: 0

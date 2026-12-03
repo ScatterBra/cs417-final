@@ -20,6 +20,10 @@ MonoBehaviour:
   price: 2000
   roomHint: 
   category: 1
+  functionTags:
+  - storage
+  styleTags:
+  - natural
   stats:
     comfort: 1
     utility: 5

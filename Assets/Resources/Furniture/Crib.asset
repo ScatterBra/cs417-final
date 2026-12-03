@@ -20,10 +20,14 @@ MonoBehaviour:
   price: 1450
   roomHint: bedroom
   category: 1
+  functionTags:
+  - crib
+  styleTags:
+  - cozy
   workshopReward: 0
   stats:
     comfort: 4
     utility: 4
     design: 3
     trendiness: 2
-  unlockXP: 1100
+  unlockXP: 0

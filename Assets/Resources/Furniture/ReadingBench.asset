@@ -20,6 +20,13 @@ MonoBehaviour:
   price: 1800
   roomHint: living
   category: 2
+  functionTags:
+  - lounge
+  - seat
+  - read
+  styleTags:
+  - natural
+  - cozy
   stats:
     comfort: 5
     utility: 3

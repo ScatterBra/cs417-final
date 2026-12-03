@@ -109,12 +109,12 @@ public partial class GameUI
             StudioButton(sheet, "+", 290, y, 70, () => UpdateValue(step));
         }
         Field("Budget   $", 0, () => draft.budget, v => draft.budget = v, 5000, 200000, 10000);
-        var roomTypes = new[] { "bedroom", "living", "dining" };
+        var roomTypes = System.Array.ConvertAll(RoomTypes.All, d => d.id);
         TMP_Text roomName = null;
-        var roomButton = StudioButton(sheet, BriefGenerator.TypeName(draft.roomType), -93, 63, 240, () =>
+        var roomButton = StudioButton(sheet, RoomTypes.Name(draft.roomType), -93, 63, 240, () =>
         {
-            draft.roomType = roomTypes[(Array.IndexOf(roomTypes, draft.roomType) + 1) % roomTypes.Length];
-            roomName.text = BriefGenerator.TypeName(draft.roomType);
+            draft.roomType = roomTypes[(Array.IndexOf(roomTypes, RoomTypes.Normalize(draft.roomType)) + 1) % roomTypes.Length];
+            roomName.text = RoomTypes.Name(draft.roomType);
         });
         roomName = roomButton.GetComponentInChildren<TMP_Text>();
         Field("Count", 1, () => draft.roomCount, v => draft.roomCount = v, 1, 6, 1);

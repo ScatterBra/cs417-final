@@ -746,7 +746,7 @@ public class BuildManager : MonoBehaviour
             HideGhost(); HideStairGhost(); HideRoofGhost();
             return;
         }
-        if (TourCamera.Active) // the tour owns the camera: no building meanwhile
+        if (TourCamera.Active || ClientTourDirector.Active || ClientBriefPanel.ModalOpen) // tour / submit dialogs own the input
         {
             floorDragging = false;
             HideGhost(); HideStairGhost(); HideRoofGhost();

@@ -392,7 +392,9 @@ public class FeedbackFX : MonoBehaviour
         var vel = ps.velocityOverLifetime;
         vel.enabled = true;
         vel.space = ParticleSystemSimulationSpace.World;
+        vel.x = new ParticleSystem.MinMaxCurve(0f, 0f); // all three axes must share one curve mode
         vel.y = new ParticleSystem.MinMaxCurve(0.25f, 0.6f);
+        vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
 
         var drag = ps.limitVelocityOverLifetime;
         drag.enabled = true;

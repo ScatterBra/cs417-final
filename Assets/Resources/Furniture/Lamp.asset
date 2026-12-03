@@ -20,6 +20,10 @@ MonoBehaviour:
   price: 800
   roomHint: 
   category: 2
+  functionTags:
+  - light
+  styleTags:
+  - modern
   stats:
     comfort: 0
     utility: 3

@@ -10,7 +10,27 @@
         "utility": 2,
         "design": 0,
         "trendiness": 0
-      }
+      },
+      "id": "story.tutorial",
+      "background": "A first small home: one bedroom and a living room to learn the tools on.",
+      "style": [],
+      "maxFloors": 2,
+      "requirements": [
+        {
+          "id": "rooms.bedroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bedroom",
+          "count": 1
+        },
+        {
+          "id": "rooms.living",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "living",
+          "count": 1
+        }
+      ]
     },
     {
       "name": "First Client",
@@ -22,7 +42,67 @@
         "utility": 5,
         "design": 0,
         "trendiness": 0
-      }
+      },
+      "id": "story.newlyweds",
+      "client": "The Newlywed Couple",
+      "budget": 100000,
+      "maxFloors": 1,
+      "style": [
+        "natural"
+      ],
+      "background": "Just married, moving out of a tiny flat. They want everything on one level and a bright, warm bedroom.",
+      "requirements": [
+        {
+          "id": "rooms.bedroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bedroom",
+          "count": 1
+        },
+        {
+          "id": "rooms.bathroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bathroom",
+          "count": 1
+        },
+        {
+          "id": "rooms.living",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "living",
+          "count": 1
+        },
+        {
+          "id": "area.bedroom",
+          "kind": "MinArea",
+          "mustHave": true,
+          "room": "bedroom",
+          "value": 9,
+          "count": 1
+        },
+        {
+          "id": "house.nostairs",
+          "kind": "NoStairs",
+          "mustHave": true,
+          "text": "Everything on one level, no stairs"
+        },
+        {
+          "id": "light.living.south",
+          "kind": "Daylight",
+          "mustHave": false,
+          "room": "living",
+          "facing": "south"
+        },
+        {
+          "id": "attr.bedroom.brightness",
+          "kind": "RoomAttribute",
+          "mustHave": false,
+          "room": "bedroom",
+          "attribute": "brightness",
+          "value": 50
+        }
+      ]
     },
     {
       "name": "Growing Family",
@@ -34,7 +114,77 @@
         "utility": 10,
         "design": 0,
         "trendiness": 0
-      }
+      },
+      "id": "story.family",
+      "client": "The Family of Four",
+      "budget": 135000,
+      "maxFloors": 2,
+      "style": [
+        "cozy"
+      ],
+      "background": "Two kids and a baby on the way. The kitchen must open onto the dining room so dinner is never far away.",
+      "requirements": [
+        {
+          "id": "rooms.bedroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bedroom",
+          "count": 2
+        },
+        {
+          "id": "rooms.nursery",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "nursery",
+          "count": 1
+        },
+        {
+          "id": "rooms.kitchen",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "kitchen",
+          "count": 1
+        },
+        {
+          "id": "rooms.dining",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "dining",
+          "count": 1
+        },
+        {
+          "id": "rooms.bathroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bathroom",
+          "count": 1
+        },
+        {
+          "id": "link.kitchen.dining",
+          "kind": "Connected",
+          "mustHave": true,
+          "room": "kitchen",
+          "otherRoom": "dining",
+          "connection": "doorOrOpen"
+        },
+        {
+          "id": "attr.nursery.noise",
+          "kind": "RoomAttribute",
+          "mustHave": false,
+          "room": "nursery",
+          "attribute": "noise",
+          "value": 40,
+          "text": "A quiet nursery for the baby's naps"
+        },
+        {
+          "id": "light.bedroom.east",
+          "kind": "Daylight",
+          "mustHave": false,
+          "room": "bedroom",
+          "facing": "east",
+          "text": "Morning sun in a bedroom (east window)"
+        }
+      ]
     },
     {
       "name": "Sunlit Living",
@@ -46,7 +196,83 @@
         "utility": 8,
         "design": 10,
         "trendiness": 0
-      }
+      },
+      "id": "story.illustrator",
+      "client": "The Cat-Loving Illustrator",
+      "budget": 125000,
+      "maxFloors": 2,
+      "style": [
+        "modern"
+      ],
+      "background": "Draws children's books all day with two cats on the desk. Needs daylight to paint by and a sunny living room.",
+      "requirements": [
+        {
+          "id": "rooms.study",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "study",
+          "count": 1
+        },
+        {
+          "id": "rooms.bedroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bedroom",
+          "count": 1
+        },
+        {
+          "id": "rooms.kitchen",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "kitchen",
+          "count": 1
+        },
+        {
+          "id": "rooms.bathroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bathroom",
+          "count": 1
+        },
+        {
+          "id": "rooms.living",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "living",
+          "count": 1
+        },
+        {
+          "id": "light.study",
+          "kind": "Daylight",
+          "mustHave": true,
+          "room": "study",
+          "facing": "any",
+          "text": "A window in the study to paint by"
+        },
+        {
+          "id": "light.living.south",
+          "kind": "Daylight",
+          "mustHave": true,
+          "room": "living",
+          "facing": "south",
+          "text": "A south-facing window in the living room for the cats"
+        },
+        {
+          "id": "attr.study.brightness",
+          "kind": "RoomAttribute",
+          "mustHave": false,
+          "room": "study",
+          "attribute": "brightness",
+          "value": 60
+        },
+        {
+          "id": "light.bedroom.east",
+          "kind": "Daylight",
+          "mustHave": false,
+          "room": "bedroom",
+          "facing": "east"
+        }
+      ]
     },
     {
       "name": "Dream House",
@@ -58,7 +284,85 @@
         "utility": 0,
         "design": 14,
         "trendiness": 12
-      }
+      },
+      "id": "story.frontman",
+      "client": "The Band Frontman",
+      "budget": 150000,
+      "maxFloors": 3,
+      "style": [
+        "modern"
+      ],
+      "background": "Hosts after-show dinners for the whole band. Wants a big living room and room to grow upwards.",
+      "requirements": [
+        {
+          "id": "rooms.bedroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bedroom",
+          "count": 2
+        },
+        {
+          "id": "rooms.bathroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bathroom",
+          "count": 1
+        },
+        {
+          "id": "rooms.kitchen",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "kitchen",
+          "count": 1
+        },
+        {
+          "id": "rooms.dining",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "dining",
+          "count": 1
+        },
+        {
+          "id": "rooms.living",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "living",
+          "count": 1
+        },
+        {
+          "id": "area.living",
+          "kind": "MinArea",
+          "mustHave": true,
+          "room": "living",
+          "value": 16,
+          "count": 1,
+          "text": "A living room of at least 16 m\u00b2 for the band"
+        },
+        {
+          "id": "link.kitchen.dining",
+          "kind": "Connected",
+          "mustHave": false,
+          "room": "kitchen",
+          "otherRoom": "dining",
+          "connection": "doorOrOpen"
+        },
+        {
+          "id": "light.living.south",
+          "kind": "Daylight",
+          "mustHave": false,
+          "room": "living",
+          "facing": "south"
+        },
+        {
+          "id": "attr.bedroom.noise",
+          "kind": "RoomAttribute",
+          "mustHave": false,
+          "room": "bedroom",
+          "attribute": "noise",
+          "value": 40,
+          "text": "A quiet bedroom to sleep in after shows"
+        }
+      ]
     },
     {
       "name": "Reading Retreat",
@@ -71,7 +375,69 @@
         "utility": 13,
         "design": 0,
         "trendiness": 0
-      }
+      },
+      "id": "story.librarian",
+      "maxFloors": 2,
+      "style": [
+        "natural"
+      ],
+      "background": "Forty years of books need a home. Above all the study must be quiet: no kitchen clatter through the door.",
+      "requirements": [
+        {
+          "id": "rooms.study",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "study",
+          "count": 1
+        },
+        {
+          "id": "rooms.bedroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bedroom",
+          "count": 1
+        },
+        {
+          "id": "rooms.kitchen",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "kitchen",
+          "count": 1
+        },
+        {
+          "id": "rooms.bathroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bathroom",
+          "count": 1
+        },
+        {
+          "id": "attr.study.noise",
+          "kind": "RoomAttribute",
+          "mustHave": true,
+          "room": "study",
+          "attribute": "noise",
+          "value": 35,
+          "text": "A quiet study (noise 35 or less)"
+        },
+        {
+          "id": "attr.study.function",
+          "kind": "RoomAttribute",
+          "mustHave": false,
+          "room": "study",
+          "attribute": "function",
+          "value": 80,
+          "text": "A real library: desk, chair, bookshelf and a lamp"
+        },
+        {
+          "id": "attr.study.brightness",
+          "kind": "RoomAttribute",
+          "mustHave": false,
+          "room": "study",
+          "attribute": "brightness",
+          "value": 50
+        }
+      ]
     },
     {
       "name": "Gallery Loft",
@@ -84,7 +450,74 @@
         "utility": 0,
         "design": 20,
         "trendiness": 14
-      }
+      },
+      "id": "story.ceramicist",
+      "maxFloors": 2,
+      "style": [
+        "modern"
+      ],
+      "background": "Throws pots in a light-filled studio and shows them to visitors in a large gallery living room.",
+      "requirements": [
+        {
+          "id": "rooms.study",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "study",
+          "count": 1
+        },
+        {
+          "id": "rooms.living",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "living",
+          "count": 1
+        },
+        {
+          "id": "rooms.bedroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bedroom",
+          "count": 1
+        },
+        {
+          "id": "rooms.bathroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bathroom",
+          "count": 1
+        },
+        {
+          "id": "rooms.kitchen",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "kitchen",
+          "count": 1
+        },
+        {
+          "id": "area.living",
+          "kind": "MinArea",
+          "mustHave": true,
+          "room": "living",
+          "value": 20,
+          "count": 1,
+          "text": "A gallery living room of at least 20 m\u00b2"
+        },
+        {
+          "id": "light.study",
+          "kind": "Daylight",
+          "mustHave": true,
+          "room": "study",
+          "facing": "any",
+          "text": "A studio (study) with a window"
+        },
+        {
+          "id": "style",
+          "kind": "StyleMatch",
+          "mustHave": false,
+          "value": 50,
+          "text": "Modern pieces and surfaces (50% style match)"
+        }
+      ]
     },
     {
       "name": "Family Reunion",
@@ -97,7 +530,83 @@
         "utility": 20,
         "design": 10,
         "trendiness": 0
-      }
+      },
+      "id": "story.reunion",
+      "maxFloors": 2,
+      "style": [
+        "japanese",
+        "natural"
+      ],
+      "background": "Three generations under one roof. Grandma can't climb stairs, and she wants a tea room for the family.",
+      "requirements": [
+        {
+          "id": "rooms.bedroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bedroom",
+          "count": 3
+        },
+        {
+          "id": "rooms.bathroom",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "bathroom",
+          "count": 1
+        },
+        {
+          "id": "rooms.kitchen",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "kitchen",
+          "count": 1
+        },
+        {
+          "id": "rooms.dining",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "dining",
+          "count": 1
+        },
+        {
+          "id": "rooms.living",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "living",
+          "count": 1
+        },
+        {
+          "id": "rooms.tea",
+          "kind": "RoomCount",
+          "mustHave": true,
+          "room": "tea",
+          "count": 1
+        },
+        {
+          "id": "access.grandma",
+          "kind": "GroundFloorAccess",
+          "mustHave": true,
+          "rooms": [
+            "bedroom",
+            "bathroom"
+          ],
+          "text": "Grandma's bedroom and a bathroom on the ground floor, step-free"
+        },
+        {
+          "id": "link.kitchen.dining",
+          "kind": "Connected",
+          "mustHave": true,
+          "room": "kitchen",
+          "otherRoom": "dining",
+          "connection": "doorOrOpen"
+        },
+        {
+          "id": "light.tea",
+          "kind": "Daylight",
+          "mustHave": false,
+          "room": "tea",
+          "facing": "any"
+        }
+      ]
     }
   ]
 }
