@@ -11,7 +11,9 @@ using UnityEngine.InputSystem;
 /// walks from the street through the front door to each room they can reach,
 /// reacts to it (too dark, too noisy, cramped, love it), complains about what
 /// is missing (nowhere to sleep, can't get upstairs), and ends with the
-/// verdict mood. Esc skips; Replay simply plays it again.
+/// verdict mood. Four flags change the route: it lingers and strolls in a room
+/// it loves, hurries out of a dark one, searches back through the house when
+/// there is no bedroom, and heads for the broken stairs when it can't go up. Esc skips; Replay simply plays it again.
 /// </summary>
 public class ClientTourDirector : MonoBehaviour
 {
@@ -159,6 +161,7 @@ public class ClientTourDirector : MonoBehaviour
             visit.RemoveAt(best);
         }
 
+        var visited = new List<Vector3>();
         foreach (var room in ordered)
         {
             if (Time.time - start > maxSeconds) break;
@@ -169,12 +172,35 @@ public class ClientTourDirector : MonoBehaviour
                 && NavMesh.CalculatePath(npc.transform.position, mid.position, NavMesh.AllAreas, probe)
                 && probe.status == NavMeshPathStatus.PathComplete) spot = mid.position;
             yield return WalkTo(spot);
+            npc.Agent.speed = WalkSpeed; // a hurried exit lasts one leg
+            visited.Add(npc.transform.position);
+            var flags = FlagsFor(room, cfg);
             npc.LookAt(heart);
             React(room, cfg);
             if (FeedbackFX.I != null) FeedbackFX.I.Chime(npc.transform.position, Reaction(room, cfg) >= ClientNPC.Mood.Happy && Reaction(room, cfg) <= ClientNPC.Mood.Delighted ? 1.3f : 0.8f);
-            yield return new WaitForSeconds(1.7f);
+            if (flags.lovesRoom)
+            {
+                // flag "I love this room!": lingers and strolls to the far side of the room to take it in
+                yield return new WaitForSeconds(0.9f);
+                if (FarSpot(space, room, out var far)) yield return WalkTo(far);
+                npc.LookAt(null); // back to the player, beaming
+                yield return new WaitForSeconds(1.8f);
+            }
+            else if (flags.tooDark)
+            {
+                // flag "too dark": doesn't stay; hurries on to the next room
+                yield return new WaitForSeconds(0.8f);
+                npc.Agent.speed = WalkSpeed * 1.7f;
+            }
+            else
+            {
+                yield return new WaitForSeconds(0.7f);
+                npc.LookAt(null); // turns back to the player
+                yield return new WaitForSeconds(1.0f);
+            }
             npc.LookAt(null);
         }
+        npc.Agent.speed = WalkSpeed;
 
         // what the client could not find
         var stairs = res.requirements.Find(r => r.kind == RuleKind.StairsConnect && !r.pass);
@@ -190,6 +216,15 @@ public class ClientTourDirector : MonoBehaviour
         var sleep = res.requirements.Find(r => r.kind == RuleKind.RoomCount && r.id == "rooms.bedroom" && !r.pass);
         if (sleep != null)
         {
+            // flag "nowhere to sleep": goes back through the rooms looking for a bed
+            npc.Say("Is there a bedroom somewhere?", ClientNPC.Mood.Curious, 1.6f);
+            for (int i = visited.Count - 2, n = 0; i >= 0 && n < 2 && Time.time - start < maxSeconds; i--, n++)
+            {
+                yield return WalkTo(visited[i]);
+                npc.LookAt(npc.transform.position + Quaternion.Euler(0, n == 0 ? 60f : -60f, 0) * npc.transform.forward * 2f); // glances around
+                yield return new WaitForSeconds(0.7f);
+                npc.LookAt(null);
+            }
             npc.Say("Where would I sleep?", ClientNPC.Mood.Upset, 2f);
             if (FeedbackFX.I != null) FeedbackFX.I.Invalid(npc.transform.position);
             yield return new WaitForSeconds(2f);
@@ -205,8 +240,7 @@ public class ClientTourDirector : MonoBehaviour
         }
 
         // verdict: face the camera; hearts scale with satisfaction, rain when refused
-        var cam = Camera.main;
-        if (cam != null) npc.LookAt(npc.transform.position - cam.transform.forward * 3f);
+        npc.LookAt(null); // faces the player for the verdict
         if (res.passed)
             npc.Say(res.stars >= 3 ? "I love it! Perfect!" : res.stars == 2 ? "This is lovely, thank you!" : "It works for us. Thanks!",
                 res.stars >= 3 ? ClientNPC.Mood.Delighted : ClientNPC.Mood.Happy, 2.6f, res.satisfaction / 60f);
@@ -215,6 +249,37 @@ public class ClientTourDirector : MonoBehaviour
         if (FeedbackFX.I != null) FeedbackFX.I.Chime(npc.transform.position, res.passed ? 1.5f : 0.6f);
         yield return new WaitForSeconds(2.6f);
         Finish();
+    }
+
+    const float WalkSpeed = 1.6f;
+
+    /// <summary>The client's per-room flags. Each one has a visible cue (bubble,
+    /// face, particles, sound) and changes how the client moves through the house.</summary>
+    struct RoomFlags { public bool tooDark, lovesRoom; }
+
+    static RoomFlags FlagsFor(SpaceRoom r, EvaluationConfig cfg)
+    {
+        var a = r.attributes;
+        bool dark = a.brightness < cfg.tooDarkBelow;
+        return new RoomFlags { tooDark = dark, lovesRoom = !dark && Reaction(r, cfg) == ClientNPC.Mood.Delighted };
+    }
+
+    /// <summary>The reachable point of the room farthest from where the client stands.</summary>
+    bool FarSpot(SpaceAnalysis space, SpaceRoom room, out Vector3 far)
+    {
+        far = default;
+        float best = (grid.cellSize * 1.2f) * (grid.cellSize * 1.2f);
+        bool found = false;
+        var from = npc.transform.position;
+        foreach (var c in room.cells)
+        {
+            var w = World(space.CellCenterLocal(room.level, c));
+            float d = (w - from).sqrMagnitude;
+            if (d <= best || !NavMesh.SamplePosition(w, out var hit, grid.cellSize * 0.5f, NavMesh.AllAreas)) continue;
+            if (!NavMesh.CalculatePath(from, hit.position, NavMesh.AllAreas, probe) || probe.status != NavMeshPathStatus.PathComplete) continue;
+            best = d; far = hit.position; found = true;
+        }
+        return found;
     }
 
     static string Short(RequirementResult r) =>
