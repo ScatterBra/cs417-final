@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 868c7c2c3b8884900ba70082bae83cf8, type: 3}
+  m_Name: Washstand
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureItem
+  displayName: Pedestal Washstand
+  size: {x: 0.75, y: 1.09, z: 0.5}
+  color: {r: 0.88, g: 0.86, b: 0.78, a: 1}
+  prefersWall: 1
+  prefab: {fileID: 100000, guid: b813dade4a705fc4a50847c4a52052e8, type: 3}
+  price: 650
+  roomHint: bathroom
+  category: 5
+  workshopReward: 0
+  stats: {comfort: 1, utility: 4, design: 2, trendiness: 1}
+  unlockXP: 200

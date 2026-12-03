@@ -73,6 +73,7 @@ public static class InteriorWorkshopValidation
                     OpenBrowser();
                     Tip("catalog");
                     Check(GameObject.Find("Btn_Move") == null, "move control starts hidden");
+                    Check(FindCatalogItem("Chair"), "chair can be found in the expanded catalog");
                     Click("Item_Chair/Btn_Pin");
                     Tip("quick");
                     Click("Quick_Chair");
@@ -126,9 +127,9 @@ public static class InteriorWorkshopValidation
                     if (!WorkshopAction("Open lamp access")) return;
                     OpenBrowser();
                     Click("Btn_Living");
-                    Check(!studio.PremiumUnlocked && GameObject.Find("Select_ArcLamp") == null, "premium item hidden before reveal acceptance");
+                    Check(!studio.PremiumUnlocked && !FindCatalogItem("ArcLamp"), "premium item hidden before reveal acceptance");
                     ClickWorkshopAction("Open lamp access");
-                    Check(studio.PremiumUnlocked && GameObject.Find("Select_ArcLamp") != null, "premium item added to catalog only after acceptance");
+                    Check(studio.PremiumUnlocked && FindCatalogItem("ArcLamp"), "premium item added to catalog only after acceptance");
                     Place("ArcLamp", 24, 4);
                     Place("Sofa", 28, 4);
                     Check(spareChair.finish == FurnitureFinish.Original, "other chair remains original after finish matching");
@@ -227,8 +228,22 @@ public static class InteriorWorkshopValidation
         OpenBrowser();
         var item = builder.grid.FindItem(name);
         Click("Btn_" + item.CatalogCategory);
+        Check(FindCatalogItem(name), name + " found in its category");
         Click("Select_" + name);
         return ConfirmNew(name, sx, sz);
+    }
+
+    static bool FindCatalogItem(string name)
+    {
+        var previous = GameObject.Find("Btn_Prev").GetComponent<Button>();
+        var next = GameObject.Find("Btn_Next").GetComponent<Button>();
+        while (previous.interactable) previous.onClick.Invoke();
+        while (GameObject.Find("Select_" + name) == null)
+        {
+            if (!next.interactable) return false;
+            next.onClick.Invoke();
+        }
+        return true;
     }
 
     static void FinishPiece(FurniturePiece piece, FurnitureFinish target)
