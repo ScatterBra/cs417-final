@@ -18,6 +18,18 @@ public partial class ClientBriefPanel
     /// (building input pauses meanwhile).</summary>
     public static bool ModalOpen { get; private set; }
 
+    /// <summary>Where a tip about the brief should point: the panel, or its collapsed tab.</summary>
+    public RectTransform BriefAnchor =>
+        panel != null && panel.gameObject.activeInHierarchy ? panel
+        : briefTab != null && briefTab.gameObject.activeInHierarchy ? briefTab : null;
+
+    /// <summary>The checklist line of requirement <paramref name="id"/> while the brief is open.</summary>
+    public RectTransform RowRect(string id) =>
+        panel != null && panel.gameObject.activeInHierarchy ? FindDeep(panel, "Locate_" + id) : null;
+
+    /// <summary>The card of the open submit / report dialog.</summary>
+    public RectTransform ModalCard => modal != null ? modal.Find("Card") as RectTransform : null;
+
     Brief jobBrief;
     CommissionResult jobResult;
     string jobSignature;

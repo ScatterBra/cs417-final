@@ -718,6 +718,7 @@ public partial class GameUI : MonoBehaviour
         }
         clientBrief.SetVisible(show);
         if (RoomOverlay.Instance != null) RoomOverlay.Instance.labelsVisible = show && mission != null && mission.HasBrief;
+        if (show) OnBriefShown();
     }
 
     // RefreshJobBrief / UpdateJobBrief / SubmitMission: see GameUI.Evaluation.cs

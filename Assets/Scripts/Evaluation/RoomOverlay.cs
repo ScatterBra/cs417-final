@@ -147,10 +147,26 @@ public class RoomOverlay : MonoBehaviour
         if (kb.iKey.wasPressedThisFrame)
         {
             var room = RoomUnderMouse(res, level);
-            if (room == null || room.id == cardRoom) { HideCard(); return; }
+            if (room == null || room.id == cardRoom)
+            {
+                if (cardRoom >= 0) Click(null, 0.9f); // closing the open card
+                HideCard();
+                return;
+            }
             ShowCard(room);
+            Click(room, 1.4f);
         }
-        if (kb.escapeKey.wasPressedThisFrame) HideCard();
+        if (kb.escapeKey.wasPressedThisFrame && cardRoom >= 0) { Click(null, 0.9f); HideCard(); }
+    }
+
+    /// <summary>Confirmation sound for the inspect card, heard from the room when there is one.</summary>
+    void Click(RoomReport room, float pitch)
+    {
+        if (FeedbackFX.I == null || EvaluationService.Instance == null) return;
+        var cam = Camera.main;
+        var at = room != null ? EvaluationService.Instance.WorldOf(room.level, room.heart)
+                              : cam != null ? cam.transform.position + cam.transform.forward * 2f : Vector3.zero;
+        FeedbackFX.I.Chime(at, pitch);
     }
 
     RoomReport RoomUnderMouse(CommissionResult res, int level)

@@ -19,6 +19,7 @@ public class ClientTourDirector : MonoBehaviour
 {
     public static ClientTourDirector Instance { get; private set; }
     public static bool Active => Instance != null && Instance.running;
+    public ClientNPC Npc => npc;
 
     public float maxSeconds = 50f;
     NavMeshPath probe;
