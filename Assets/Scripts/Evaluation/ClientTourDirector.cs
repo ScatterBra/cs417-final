@@ -44,11 +44,11 @@ public class ClientTourDirector : MonoBehaviour
 
     void Awake() => Instance = this;
 
-    /// <summary>The NPC tour needs a front door, flat-screen play (VR keeps the
-    /// short camera tour) and a NavMesh that bakes.</summary>
+    /// <summary>The NPC follows the same route on desktop and in VR.
+    /// In VR the player watches from their current tracked position.</summary>
     public bool CanPlay(CommissionResult res)
     {
-        if (res == null || VRModeManager.Active) return false;
+        if (res == null) return false;
         grid = FindAnyObjectByType<GridSystem>();
         return grid != null && Camera.main != null;
     }
@@ -64,7 +64,7 @@ public class ClientTourDirector : MonoBehaviour
         var space = new SpaceAnalysis(grid, EvaluationConfig.Active, brief != null ? brief.styleTags : null);
         if (!HouseNavMesh.Build(space)) { Finish(); return; }
         if (iso != null && iso.pivot != null) pivotBefore = iso.pivot.position;
-        TakeCamera();
+        if (!VRModeManager.Active) TakeCamera();
         levelBefore = bm != null ? bm.currentLevel : 0;
         if (GameUI.Instance != null) GameUI.Instance.SetHudHidden(true);
         if (bm != null) bm.SnapReveal();
@@ -126,7 +126,7 @@ public class ClientTourDirector : MonoBehaviour
             cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, rot, 1f - Mathf.Exp(-4f * Time.deltaTime));
         }
         // the revealed storeys follow the client's floor
-        if (bm != null && grid != null)
+        if (!VRModeManager.Active && bm != null && grid != null)
         {
             int level = Mathf.Clamp(Mathf.FloorToInt((grid.transform.InverseTransformPoint(p).y + 0.3f) / grid.wallHeight), 0, grid.maxLevels - 1);
             if (level != bm.currentLevel) bm.StepLevel(level - bm.currentLevel);
@@ -140,7 +140,7 @@ public class ClientTourDirector : MonoBehaviour
         float start = Time.time;
         var cfg = EvaluationConfig.Active;
         npc = ClientNPC.Spawn(World(space.SpawnLocal), new Color(0.85f, 0.45f, 0.30f));
-        npc.Say("Let's see my new home!", ClientNPC.Mood.Curious, 1.6f);
+        npc.Say(VRModeManager.Active ? "Let's see my new home!  X: walls   B: skip" : "Let's see my new home!", ClientNPC.Mood.Curious, 1.6f);
         yield return new WaitForSeconds(1.2f);
 
         // rooms to visit: typed, reachable rooms, nearest first

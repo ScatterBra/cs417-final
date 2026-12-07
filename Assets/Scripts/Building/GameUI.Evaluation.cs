@@ -252,11 +252,12 @@ public partial class GameUI
         var director = ClientTourDirector.Ensure();
         if (director.CanPlay(submitted))
         {
-            ShowToast("The client is looking around. Esc to skip.");
+            ShowToast(VRModeManager.Active ? "Client tour: X toggles walls. B skips." : "The client is looking around. Esc to skip.");
             director.Play(submitted, mission.Current, ShowSubmissionReport);
             if (TipCallout.Instance != null) TipCallout.Instance.ClearAll(); // build-phase tips are stale now
             if (ClientTourDirector.Active)
-                Tip(4, "The client walks through and reacts room by room. Esc skips; the report can replay the tour.",
+                Tip(4, VRModeManager.Active ? "Watch the client explore. Press B to skip, or replay the tour from the report."
+                    : "The client walks through and reacts room by room. Esc skips; the report can replay the tour.",
                     (t, s) => t.ShowAt(() => director.Npc != null ? director.Npc.transform : null, Vector3.up * 3.4f, s));
         }
         else if (TourCamera.Instance != null && !TourCamera.Active)
@@ -277,6 +278,7 @@ public partial class GameUI
         if (toastPanel != null && toastPanel.gameObject.activeSelf)
             toastUntil = Mathf.Min(toastUntil, Time.unscaledTime); // the tour hint ("Esc to skip") is done: fade it out
         SetHudHidden(false);
+        if (VRModeManager.Active) VRModeManager.Instance.ShowControlPanel();
         var res = submitted;
         string xp = null;
         if (mission.StoryActive)

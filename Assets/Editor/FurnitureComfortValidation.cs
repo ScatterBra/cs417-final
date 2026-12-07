@@ -141,7 +141,7 @@ public static class FurnitureComfortValidation
         var collider = target.GetComponentsInChildren<Collider>().OrderByDescending(c => c.bounds.max.y).First();
         var ray = new Ray(collider.bounds.center + Vector3.up * (collider.bounds.extents.y + .08f), Vector3.down);
         const BindingFlags hidden = BindingFlags.NonPublic;
-        var hit = (Component)typeof(BuildManager).GetMethod("PickPiece", hidden|BindingFlags.Static).Invoke(null,new object[]{ray});
+        var hit = (Component)typeof(BuildManager).GetMethod("PickPiece", hidden|BindingFlags.Static).Invoke(null,new object[]{ray, false});
         Check(hit == target,"regular overview ray selects " + target.name);
         typeof(BuildManager).GetField("inspected", hidden|BindingFlags.Instance).SetValue(builder,hit);
         typeof(GameUI).GetMethod("UpdateInspectPanel", hidden|BindingFlags.Instance).Invoke(GameUI.Instance,null);

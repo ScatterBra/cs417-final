@@ -95,7 +95,9 @@ public partial class GameUI
 
     bool DisplayAdjusted => contrastOn || plainFont || sizeStep != 0;
 
-    public static bool InteriorModalOpen => StudioOpen || FinishInspectionKit.IsOpen || InteriorSamples.IsOpen ||
+    public static bool InteriorModalOpen => FinishInspectionKit.IsOpen || InteriorPanelOpen;
+
+    public static bool InteriorPanelOpen => StudioOpen || InteriorSamples.IsOpen ||
         (Instance != null && ((Instance.displayOverlay != null && Instance.displayOverlay.gameObject.activeSelf) ||
                               (Instance.resetDialog != null && Instance.resetDialog.gameObject.activeSelf)));
 

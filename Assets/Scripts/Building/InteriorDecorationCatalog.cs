@@ -323,6 +323,8 @@ public class InteriorDecorationCatalog : MonoBehaviour
         }
     }
 
+    public bool Visible => catalogPanel != null && catalogPanel.gameObject.activeSelf;
+
     public void RefreshIfOpen()
     {
         if (catalogPanel == null || !catalogPanel.gameObject.activeSelf) return;

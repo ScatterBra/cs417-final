@@ -1,13 +1,9 @@
-using System.Collections;
 using System.Collections.Generic;
 using Unity.XR.CoreUtils;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Interactors.Casters;
-using UnityEngine.XR.Interaction.Toolkit.UI;
 using UnityEngine.XR.Management;
 
 /// <summary>
@@ -16,18 +12,19 @@ using UnityEngine.XR.Management;
 /// <item><b>Tabletop (build)</b>: the XR Origin is scaled up, so the house reads as a
 /// miniature model at waist height, seen from above like the desktop iso camera.
 /// The world itself is never scaled, so all grid maths stays untouched.</item>
-/// <item><b>Walk (interior)</b>: the rig returns to 1:1 inside the house and the XRI
-/// Starter locomotion (move / turn / teleport / gravity) takes over.</item>
+/// <item><b>Walk (interior)</b>: the rig returns to 1:1 inside the house. The left
+/// stick moves the collision capsule relative to the headset; the right stick snap-turns.</item>
 /// </list>
 /// Bootstraps itself when the scene has an XR Origin and an XR loader is running;
 /// without a headset the XR Origin is switched off and the desktop iso camera is used.
 ///
 /// Controls — right trigger: build (same as a click/tap) · right grip: cancel ·
 /// A: rotate · B: confirm · left menu: switch build / walk.
-/// Tabletop only — left stick: pan · right stick ←/→: orbit 90° · right stick ↑/↓: zoom ·
-/// X / Y: level down / up · right stick click: recenter · left stick click: furniture catalog.
+/// Tabletop — left stick: pan · right stick ←/→: orbit 30° · right stick ↑/↓: zoom.
+/// X: toggle wall visibility · Y: toggle/recall controls · right stick click: recenter ·
+/// left stick click: furniture catalog. The panel has floor up/down buttons.
 /// </summary>
-public class VRModeManager : MonoBehaviour
+public partial class VRModeManager : MonoBehaviour
 {
     public static VRModeManager Instance { get; private set; }
     public static bool Active => Instance != null && Instance.isActiveAndEnabled;
@@ -40,15 +37,12 @@ public class VRModeManager : MonoBehaviour
     public float tableHeight = 0.75f;
     [Tooltip("Horizontal distance from the head to the model centre, in player metres.")]
     public float viewDistance = 0.9f;
-    public float zoomRate = 1.2f;
+    public float zoomRate = 0.9f;
     [Tooltip("Pan speed in player metres per second.")]
-    public float panSpeed = 0.6f;
-    public float stickDeadzone = 0.25f;
+    public float panSpeed = 0.45f;
+    public float stickDeadzone = 0.18f;
 
-    [Header("UI panel (rig space, player metres)")]
-    public Vector3 uiLocalPos = new Vector3(-0.75f, 1.15f, 0.55f);
-    public float uiYaw = -45f;
-    public float uiPitch = 10f;
+    [Header("UI panel (player metres)")]
     public float uiWidth = 1.2f;
 
     XROrigin origin;
@@ -110,6 +104,7 @@ public class VRModeManager : MonoBehaviour
         var loc = rig.Find("Locomotion");
         locomotion = loc != null ? loc.gameObject : null;
         rigCC = o.GetComponent<CharacterController>();
+        ConfigureQuestMotion();
 
         foreach (var nf in o.GetComponentsInChildren<NearFarInteractor>(true))
             if (nf.handedness == InteractorHandedness.Right || (rightRay == null && nf.name.Contains("Right")))
@@ -120,6 +115,8 @@ public class VRModeManager : MonoBehaviour
         foreach (var c in o.GetComponentsInChildren<CurveInteractionCaster>(true))
             casters.Add((c, c.castDistance));
 
+        ConfigureUIInput();
+        CacheRayVisuals();
         CreateActions();
     }
 
@@ -153,10 +150,6 @@ public class VRModeManager : MonoBehaviour
         bm = FindFirstObjectByType<BuildManager>();
         walk = FindFirstObjectByType<WalkController>();
 
-        pivot = grid != null
-            ? grid.transform.position + new Vector3(grid.width * grid.cellSize * 0.5f, 0f, grid.height * grid.cellSize * 0.5f)
-            : rig.position;
-        pivotLevelY = pivot.y;
         scale = startScale;
         BeginTabletop();
         StartCoroutine(SetupWorldSpaceUI());
@@ -164,6 +157,7 @@ public class VRModeManager : MonoBehaviour
 
     void OnDestroy()
     {
+        if (grid != null && grid.WallSeeThrough) grid.SetWallSeeThrough(false);
         foreach (var a in new[] { trigger, grip, leftStick, rightStick, rightStickClick, catalogToggle, btnA, btnB, btnX, btnY, menu })
             a?.Dispose();
         if (Instance == this) Instance = null;
@@ -175,8 +169,8 @@ public class VRModeManager : MonoBehaviour
     public void BeginTabletop()
     {
         tabletop = true;
-        if (locomotion != null) locomotion.SetActive(false);
         if (rigCC != null) rigCC.enabled = false;
+        SuppressHeldSticks();
         Recenter();
     }
 
@@ -184,10 +178,17 @@ public class VRModeManager : MonoBehaviour
     public void BeginWalk(Vector3 floorPoint)
     {
         tabletop = false;
+        if (rigCC != null) rigCC.enabled = false;
         SetScale(1f);
         PlaceHead(floorPoint, floorPoint.y);
-        if (rigCC != null) rigCC.enabled = true;
-        if (locomotion != null) locomotion.SetActive(true);
+        if (rigCC != null)
+        {
+            UpdateWalkCapsule();
+            rigCC.enabled = true;
+        }
+        fallSpeed = 0f;
+        lastWalkEntry = floorPoint;
+        SuppressHeldSticks();
     }
 
     /// <summary>The rig root (feet) — WalkController exposes this as the walker.</summary>
@@ -196,11 +197,18 @@ public class VRModeManager : MonoBehaviour
     /// <summary>Put the model straight in front of the player at table height.</summary>
     void Recenter()
     {
-        SyncPivotToLevel();
+        pivot = grid != null
+            ? grid.transform.TransformPoint(new Vector3(grid.width * grid.cellSize * 0.5f,
+                grid.LevelBaseY(bm != null ? bm.currentLevel : 0), grid.height * grid.cellSize * 0.5f))
+            : rig.position;
+        pivotLevelY = pivot.y;
         SetScale(scale);
         float headYaw = xrCam.transform.eulerAngles.y;
         Vector3 fwd = Quaternion.Euler(0f, headYaw, 0f) * Vector3.forward;
-        PlaceHead(pivot - fwd * (viewDistance * scale), pivot.y - tableHeight * scale);
+        float eyeHeight = rig.InverseTransformPoint(xrCam.transform.position).y;
+        // Leave a seated viewer room to look down on the model, too.
+        float surfaceHeight = eyeHeight > .3f ? Mathf.Min(tableHeight, eyeHeight - .3f) : tableHeight;
+        PlaceHead(pivot - fwd * (viewDistance * scale), pivot.y - surfaceHeight * scale);
     }
 
     /// <summary>Move the rig so the head lands above <paramref name="headXZ"/> and the
@@ -219,6 +227,7 @@ public class VRModeManager : MonoBehaviour
         xrCam.farClipPlane = camFar * Mathf.Max(1f, s);
         foreach (var (caster, baseDistance) in casters)
             if (caster != null) caster.castDistance = baseDistance * s;
+        UpdateRayVisualScale(s);
     }
 
     void SyncPivotToLevel()
@@ -236,63 +245,63 @@ public class VRModeManager : MonoBehaviour
 
     void Update()
     {
-        if (GameUI.InteriorModalOpen) return;
-        if (menu.WasPressedThisFrame() && walk != null && (bm == null || bm.SessionStarted))
+        float dt = Mathf.Min(Time.deltaTime, .05f);
+        bool modal = PanelRequired;
+        if (btnY.WasPressedThisFrame()) ToggleControlPanel(modal);
+        if (bm != null && bm.SessionStarted && btnX.WasPressedThisFrame() && grid != null)
+        {
+            grid.SetWallSeeThrough(!grid.WallSeeThrough);
+            GameUI.Instance?.ShowToast(grid.WallSeeThrough ? "Wall X-ray on" : "Walls solid");
+            RefreshControlLegend();
+        }
+        if (ClientTourDirector.Active)
+        {
+            if (btnB.WasPressedThisFrame()) ClientTourDirector.Instance.Skip();
+            return;
+        }
+        if (modal || TourCamera.Active) return;
+        if (FinishInspectionKit.IsOpen)
+        {
+            // The inspection bench is physical. Players can walk up to the
+            // tools, grab them with grip and operate them with the trigger.
+            if (btnB.WasPressedThisFrame()) FinishInspectionKit.Toggle(GameUI.Instance);
+            else if (!tabletop) UpdateWalkMotion(dt);
+            return;
+        }
+        if (menu.WasPressedThisFrame() && walk != null && bm != null && bm.SessionStarted)
             walk.Toggle(); // WalkController calls back into BeginWalk / BeginTabletop
 
         if (bm != null && bm.SessionStarted)
         {
             if (catalogToggle.WasPressedThisFrame() && GameUI.Instance != null)
-                GameUI.Instance.ToggleCatalog(true);
-            if (btnA.WasPressedThisFrame()) bm.RotatePlacement();
-            if (btnB.WasPressedThisFrame()) bm.ConfirmPlacement();
-            if (grip.WasPressedThisFrame() && bm.ShowPlacementControls) bm.CancelPlacement();
-        }
-
-        if (!tabletop) return;
-
-        float dt = Time.deltaTime;
-
-        if (bm != null && bm.SessionStarted)
-        {
-            if (btnX.WasPressedThisFrame()) bm.StepLevel(-1);
-            if (btnY.WasPressedThisFrame()) bm.StepLevel(1);
-        }
-        SyncPivotToLevel();
-
-        if (rightStickClick.WasPressedThisFrame()) Recenter();
-
-        // Right stick ←/→: orbit 90° around the model (instant snap = comfortable).
-        Vector2 rs = rightStick.ReadValue<Vector2>();
-        if (Mathf.Abs(rs.x) > 0.7f && !orbitLatched)
-        {
-            rig.RotateAround(pivot, Vector3.up, rs.x > 0f ? -90f : 90f);
-            orbitLatched = true;
-        }
-        else if (Mathf.Abs(rs.x) < 0.3f) orbitLatched = false;
-
-        // Right stick ↑/↓: zoom = rescale the rig around the model centre.
-        if (Mathf.Abs(rs.y) > stickDeadzone && Mathf.Abs(rs.y) > Mathf.Abs(rs.x))
-        {
-            float newScale = Mathf.Clamp(scale * Mathf.Exp(-rs.y * zoomRate * dt), minScale, maxScale);
-            float k = newScale / scale;
-            if (!Mathf.Approximately(k, 1f))
             {
-                rig.position = pivot + (rig.position - pivot) * k;
-                scale = newScale;
-                SetScale(scale);
+                bool hiddenCatalog = !ControlPanelVisible && GameUI.Instance.FurnitureCatalogVisible;
+                ShowControlPanel();
+                if (!hiddenCatalog) GameUI.Instance.ToggleCatalog(true);
+            }
+            if (bm.ShowPlacementControls && (rightRay == null || (!rightRay.hasSelection && !rightRay.hasHover)))
+            {
+                if (btnA.WasPressedThisFrame()) bm.RotatePlacement();
+                if (btnB.WasPressedThisFrame()) bm.ConfirmPlacement();
+                if (grip.WasPressedThisFrame()) bm.CancelPlacement();
             }
         }
 
-        // Left stick: pan, relative to where the head is facing.
-        Vector2 ls = leftStick.ReadValue<Vector2>();
-        if (ls.sqrMagnitude > stickDeadzone * stickDeadzone)
+        if (ControlPanelVisible && rightRay != null && rightRay.TryGetCurrentUIRaycastResult(out var uiHit) &&
+            uiHit.gameObject.GetComponentInParent<UnityEngine.UI.ScrollRect>() != null)
+            return;
+
+        if (!tabletop)
         {
-            Quaternion yawRot = Quaternion.Euler(0f, xrCam.transform.eulerAngles.y, 0f);
-            Vector3 delta = yawRot * new Vector3(ls.x, 0f, ls.y) * (panSpeed * scale * dt);
-            rig.position += delta;
-            pivot += delta;
+            UpdateWalkMotion(dt);
+            return;
         }
+
+        SyncPivotToLevel();
+
+        if (rightStickClick.WasPressedThisFrame()) RecenterTable();
+
+        UpdateTabletopMotion(dt);
     }
 
     /// <summary>Build pointer for BuildManager: right-hand ray + trigger.
@@ -305,66 +314,15 @@ public class VRModeManager : MonoBehaviour
         pressedNow = trigger.WasPressedThisFrame();
         releasedNow = trigger.WasReleasedThisFrame();
         cancelNow = grip.WasPressedThisFrame();
-        overUI = rightRay != null && rightRay.TryGetCurrentUIRaycastResult(out _);
+        overUI = PanelRequired || FinishInspectionKit.IsOpen || (rightRay != null && (rightRay.hasSelection ||
+            rightRay.hasHover || (ControlPanelVisible && rightRay.TryGetCurrentUIRaycastResult(out _))));
 
         Transform o = rightRay != null && rightRay.curveOrigin != null ? rightRay.curveOrigin : rightHand;
-        if (o == null || !o.gameObject.activeInHierarchy) return false;
+        var controller = UnityEngine.InputSystem.XR.XRController.rightHand;
+        if (controller == null || !controller.isTracked.isPressed || o == null || !o.gameObject.activeInHierarchy)
+            return false;
         ray = new Ray(o.position, o.forward);
         return true;
-    }
-
-    // ---------------------------------------------------------------- UI
-
-    /// <summary>GameUI builds a Screen Space Overlay canvas, which a headset can't
-    /// show. Turn it into a panel floating front-left of the player and let the
-    /// controller rays click it.</summary>
-    IEnumerator SetupWorldSpaceUI()
-    {
-        yield return null; // GameUI.Start has created its canvas and EventSystem by now
-
-        var canvasGo = GameObject.Find("GameCanvas");
-        if (canvasGo != null)
-        {
-            var canvas = canvasGo.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.WorldSpace;
-            canvas.worldCamera = xrCam;
-            var rt = (RectTransform)canvas.transform;
-            rt.SetParent(rig, false);
-            rt.sizeDelta = new Vector2(1600f, 900f); // GameUI's CanvasScaler reference resolution
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.localScale = Vector3.one * (uiWidth / 1600f);
-            rt.localPosition = uiLocalPos;
-            rt.localRotation = Quaternion.Euler(uiPitch, uiYaw, 0f);
-            if (canvasGo.GetComponent<TrackedDeviceGraphicRaycaster>() == null)
-                canvasGo.AddComponent<TrackedDeviceGraphicRaycaster>();
-
-            // Submit and client-choice controls share the wrist panel in VR.
-            var brief = FindFirstObjectByType<ClientBriefPanel>();
-            if (brief != null && brief.Canvas != null)
-            {
-                var panel = (RectTransform)brief.Canvas.transform;
-                panel.SetParent(rt, false);
-                panel.anchorMin = Vector2.zero;
-                panel.anchorMax = Vector2.one;
-                panel.offsetMin = panel.offsetMax = Vector2.zero;
-                panel.localScale = Vector3.one;
-                brief.Canvas.worldCamera = xrCam;
-                brief.Canvas.overrideSorting = true;
-                brief.Canvas.sortingOrder = 50;
-                if (panel.GetComponent<TrackedDeviceGraphicRaycaster>() == null)
-                    panel.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
-            }
-        }
-
-        var es = EventSystem.current;
-        if (es != null && es.GetComponent<XRUIInputModule>() == null)
-        {
-            var old = es.GetComponent<InputSystemUIInputModule>();
-            if (old != null) DestroyImmediate(old);
-            var xrModule = es.gameObject.AddComponent<XRUIInputModule>();
-            xrModule.enableXRInput = true;
-            xrModule.enableMouseInput = true; // the desktop mirror stays clickable
-        }
     }
 
     static Transform FindChildRecursive(Transform t, string name)

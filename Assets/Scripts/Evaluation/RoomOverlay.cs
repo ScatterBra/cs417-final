@@ -146,8 +146,14 @@ public class RoomOverlay : MonoBehaviour
     void UpdateInspect(CommissionResult res, int level)
     {
         var kb = Keyboard.current;
-        if (kb == null || res == null || GameUI.StudioOpen || ClientBriefPanel.ModalOpen || ClientTourDirector.Active)
+        if (res == null || GameUI.StudioOpen || ClientBriefPanel.ModalOpen || ClientTourDirector.Active)
         { HideCard(); return; } // the submit dialog, the report and the tour own the screen
+        if (VRModeManager.Active)
+        {
+            if (bm == null || !bm.OverviewOn) HideCard();
+            return;
+        }
+        if (kb == null) return;
         if (kb.iKey.wasPressedThisFrame)
         {
             var room = RoomUnderMouse(res, level);
@@ -161,6 +167,21 @@ public class RoomOverlay : MonoBehaviour
             Click(room, 1.4f);
         }
         if (kb.escapeKey.wasPressedThisFrame && cardRoom >= 0) { Click(null, 0.9f); HideCard(); }
+    }
+
+    public void InspectFloor(FloorPiece floor)
+    {
+        var service = EvaluationService.Instance;
+        var room = floor != null ? service?.Space?.RoomAt(floor.level, floor.x, floor.z) : null;
+        var report = room != null ? service.Live?.rooms.Find(r => r.id == room.id && r.level == floor.level) : null;
+        if (report == null || report.id == cardRoom)
+        {
+            HideCard();
+            return;
+        }
+        ShowCard(report);
+        if (!VRModeManager.Instance.ControlPanelVisible) VRModeManager.Instance.ShowControlPanel();
+        Click(report, 1.4f);
     }
 
     /// <summary>Confirmation sound for the inspect card, heard from the room when there is one.</summary>
@@ -205,7 +226,9 @@ public class RoomOverlay : MonoBehaviour
         sb.Append(L("Noise", a.noise, "  (low = quiet)"));
         if (a.style >= 0) sb.Append(L("Style match", a.style)); else sb.Append("Style match<pos=62%>no preference\n");
         if (room.issues.Count > 0) sb.Append("\n<color=#F08070>").Append(string.Join("\n", room.issues)).Append("</color>");
-        sb.Append("\n<size=13><color=#A89C8C>I on another room to switch, Esc to close</color></size>");
+        sb.Append(VRModeManager.Active
+            ? "\n<size=13><color=#A89C8C>Point at a floor and tap the trigger. Tap again to close.</color></size>"
+            : "\n<size=13><color=#A89C8C>I on another room to switch, Esc to close</color></size>");
         cardText.text = sb.ToString();
         const float cardWidth = 420f;
         float textH = cardText.GetPreferredValues(cardText.text, cardWidth - 32f, 0f).y; // measure at the final width
@@ -229,12 +252,15 @@ public class RoomOverlay : MonoBehaviour
         var scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1280, 720);
+        if (VRModeManager.Active) VRModeManager.Instance.AttachToPanel(canvas);
         var go = new GameObject("RoomInspectCard", typeof(RectTransform));
         go.transform.SetParent(canvasGo.transform, false);
         card = (RectTransform)go.transform;
         card.anchorMin = card.anchorMax = card.pivot = new Vector2(1, 0);
         card.anchoredPosition = new Vector2(-20, 90);
-        go.AddComponent<Image>().color = new Color(0.17f, 0.15f, 0.13f, 0.94f);
+        var background = go.AddComponent<Image>();
+        background.color = new Color(0.17f, 0.15f, 0.13f, 0.94f);
+        background.raycastTarget = false;
         var tgo = new GameObject("Text", typeof(RectTransform));
         tgo.transform.SetParent(card, false);
         var rt = (RectTransform)tgo.transform;

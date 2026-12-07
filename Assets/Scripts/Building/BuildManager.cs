@@ -298,13 +298,14 @@ public class BuildManager : MonoBehaviour
     public int InspectTaps { get; private set; }
 
     /// <summary>Nearest structural piece under the ray (null on ground, furniture, sky).</summary>
-    static Component PickPiece(Ray ray)
+    static Component PickPiece(Ray ray, bool seeThroughWalls)
     {
         RaycastHit best = default;
         bool any = false;
         foreach (var h in Physics.RaycastAll(ray, 500f))
         {
             if (h.collider is CharacterController) continue; // the walker / XR rig
+            if (seeThroughWalls && h.collider.GetComponentInParent<WallPiece>() != null) continue;
             if (!any || h.distance < best.distance) { best = h; any = true; }
         }
         return any ? GridSystem.PieceOf(best.collider) : null;
@@ -831,7 +832,8 @@ public class BuildManager : MonoBehaviour
             if (pointerValid && vrOverUI)
             {
                 // ray on the menu panel: never build through buttons
-                if (!press) { floorDragging = false; gestureActive = false; gestureIsPan = false; }
+                floorDragging = gestureActive = gestureIsPan = false;
+                eraseLock = EraseKind.None;
                 if (!hasPendingFurn) HideGhost();
                 if (!hasPendingStair) HideStairGhost();
                 HideRoofGhost();
@@ -909,6 +911,7 @@ public class BuildManager : MonoBehaviour
         }
         if (!pointerValid)
         {
+            if (vrPointer) { floorDragging = false; eraseLock = EraseKind.None; }
             gestureActive = false; gestureIsPan = false;
             if (!hasPendingFurn) HideGhost();
             if (!hasPendingStair) HideStairGhost();
@@ -963,7 +966,9 @@ public class BuildManager : MonoBehaviour
             HideRoofGhost();
             if (tapNow)
             {
-                inspected = PickPiece(vrPointer ? vrRay : cam.ScreenPointToRay(pointerPos));
+                inspected = PickPiece(vrPointer ? vrRay : cam.ScreenPointToRay(pointerPos), vrPointer && grid.WallSeeThrough);
+                if (vrPointer && RoomOverlay.Instance != null)
+                    RoomOverlay.Instance.InspectFloor(inspected as FloorPiece);
                 InspectTaps++;
             }
             if (Inspected != null) OutlineInspected();
@@ -991,6 +996,8 @@ public class BuildManager : MonoBehaviour
         foreach (var h in Physics.RaycastAll(ray, 200f))
         {
             if (h.collider is CharacterController) continue; // the walker itself
+            if (vrPointer && grid.WallSeeThrough && tool == Tool.Furniture &&
+                h.collider.GetComponentInParent<WallPiece>() != null) continue;
             float ly = h.point.y - grid.transform.position.y;
             if (ly < lvBase - 0.1f || ly > lvBase + grid.wallHeight + 0.2f) continue; // other levels
             if (h.distance < bestDist)

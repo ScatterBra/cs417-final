@@ -89,6 +89,27 @@ public partial class GridSystem : MonoBehaviour
     public float SubCell => cellSize * 0.25f;
 
     public int WallCount => walls.Count;
+    public bool WallSeeThrough { get; private set; }
+    Material seeThroughMaterial;
+
+    public void SetWallSeeThrough(bool enabled)
+    {
+        if (enabled == WallSeeThrough) return;
+        EnsureInit();
+        if (enabled && seeThroughMaterial == null)
+        {
+            seeThroughMaterial = CreateTransparentMaterial(new Color(0.36f, 0.72f, 0.84f, 0.16f));
+            seeThroughMaterial.SetShaderPassEnabled("ShadowCaster", false);
+        }
+        WallSeeThrough = enabled;
+        foreach (var piece in walls.Values)
+            piece.SetPreviewMaterial(enabled ? seeThroughMaterial : null);
+    }
+
+    void OnDestroy()
+    {
+        if (seeThroughMaterial != null) Kill(seeThroughMaterial);
+    }
     public int FloorCount => floors.Count;
     public int StairCount => stairs.Count / 2;
     public int RoofCount { get { var set = new HashSet<RoofPiece>(roofs.Values); return set.Count; } }
@@ -1410,6 +1431,7 @@ public partial class GridSystem : MonoBehaviour
     /// <summary>Wipe and regenerate a wall's child cubes from its WallPiece data.</summary>
     public void RebuildWallGeometry(WallPiece piece)
     {
+        if (WallSeeThrough) piece.SetPreviewMaterial(null);
         var t = piece.transform;
         t.localPosition = WallCenterLocal(piece.x, piece.z, piece.dir, piece.level);
         t.localRotation = piece.dir == 1 ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
@@ -1420,6 +1442,7 @@ public partial class GridSystem : MonoBehaviour
         foreach (var c in old) Kill(c);
 
         BuildWallChildren(piece);
+        if (WallSeeThrough) piece.SetPreviewMaterial(seeThroughMaterial);
     }
 
     /// <summary>Regenerate an auto roof from the current storey-below walls.

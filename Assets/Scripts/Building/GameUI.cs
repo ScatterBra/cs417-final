@@ -167,8 +167,20 @@ public partial class GameUI : MonoBehaviour
         {
             float x = -(7f * 78f) * 0.5f + 39f + i * 78f;
             string label = vLabels[i];
-            var btn = MakeIconButton(viewPanel, vIcons[i], new Vector2(x, 0f), new Vector2(48f, 48f), () =>
+            void ActivateViewControl()
             {
+                if (VRModeManager.Active)
+                {
+                    var vr = VRModeManager.Instance;
+                    switch (label)
+                    {
+                        case "RotL": vr.OrbitTable(-1); return;
+                        case "RotR": vr.OrbitTable(1); return;
+                        case "Top": vr.RecenterTable(); return;
+                        case "+": vr.ZoomTable(0.8f); return;
+                        case "-": vr.ZoomTable(1.25f); return;
+                    }
+                }
                 switch (label)
                 {
                     case "RotL": isoCam.RotateStep(-1); break;
@@ -179,9 +191,13 @@ public partial class GameUI : MonoBehaviour
                     case "+": isoCam.ZoomBy(0.8f); break;
                     case "-": isoCam.ZoomBy(1.25f); break;
                 }
-            });
+            }
+            var btn = VRModeManager.Active && label == "Top"
+                ? MakeButton(viewPanel, "Center", new Vector2(x, 0f), new Vector2(83f, 52f), ActivateViewControl)
+                : MakeIconButton(viewPanel, vIcons[i], new Vector2(x, 0f), new Vector2(48f, 48f), ActivateViewControl);
             if (label == "View") overviewBtnBg = btn.GetComponent<Image>();
-            if (label == "RotL" || label == "RotR" || label == "Top") isoOnlyButtons.Add(btn.gameObject);
+            if (label == "RotL" || label == "RotR" || label == "Top" ||
+                (VRModeManager.Active && (label == "+" || label == "-"))) isoOnlyButtons.Add(btn.gameObject);
         }
         viewPanelRt = viewPanel;
 
@@ -590,7 +606,7 @@ public partial class GameUI : MonoBehaviour
     System.Collections.IEnumerator CaptureMenuBackdrop()
     {
         // Batch Play Mode has no end-of-frame presentation event.
-        if (Application.isBatchMode) yield break;
+        if (Application.isBatchMode || VRModeManager.Active) yield break;
         rootCanvas.enabled = false; // this frame renders scene-only
         yield return new WaitForEndOfFrame();
         int w = Mathf.Max(Screen.width, 16), h = Mathf.Max(Screen.height, 16);
@@ -724,6 +740,7 @@ public partial class GameUI : MonoBehaviour
     // RefreshJobBrief / UpdateJobBrief / SubmitMission: see GameUI.Evaluation.cs
 
     public bool MenuOpen => menuPanel != null && menuPanel.gameObject.activeSelf;
+    internal bool FurnitureCatalogVisible => furnitureCatalog != null && furnitureCatalog.Visible;
 
     internal bool CanShowFurnitureLessons => !MenuOpen && !InteriorModalOpen && !HistoryOpen &&
         !IsToolLocked(BuildManager.Tool.Furniture) && (clientBrief == null || !clientBrief.Visible) &&

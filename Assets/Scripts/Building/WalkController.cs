@@ -75,9 +75,15 @@ public class WalkController : MonoBehaviour
 
         if (VRModeManager.Active)
         {
-            // VR: the XR rig itself goes 1:1 and stands on the spawn floor;
-            // XRI locomotion (move / turn / teleport / gravity) drives it.
-            VRModeManager.Instance.BeginWalk(spawn);
+            var vr = VRModeManager.Instance;
+            if (!vr.TryFindWalkEntry(spawn, lv, out var clearSpawn))
+            {
+                Walking = false;
+                bm?.SnapReveal(); // restore the edited storey's view after the failed entry
+                GameUI.Instance?.ShowToast("Make room on this floor before walking.");
+                return;
+            }
+            vr.BeginWalk(clearSpawn);
             return;
         }
 

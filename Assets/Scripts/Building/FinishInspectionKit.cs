@@ -149,6 +149,16 @@ public sealed class FinishInspectionKit : MonoBehaviour
         Box(transform,"Waxed walnut sample",new Vector3(.23f,1.15f,.104f),new Vector3(.45f,.28f,.032f),walnut);
         OilLabel = Ink("InspectionRaking",-.23f,false);
         WaxLabel = Ink("InspectionUV",.23f,true);
+        if (VRModeManager.Active)
+        {
+            var instructions = new GameObject("Quest tool controls").AddComponent<TextMeshPro>();
+            instructions.transform.SetParent(transform, false);
+            instructions.transform.localPosition = new Vector3(0f, 1.4f, .1f);
+            instructions.rectTransform.sizeDelta = new Vector2(1.25f, .18f);
+            instructions.fontSize = .36f;
+            instructions.alignment = TextAlignmentOptions.Center;
+            instructions.text = "Grip to pick up    Trigger to use\nY: controls    B: leave bench";
+        }
         Tools = new FinishInspectionTool[3];
         for (int i = 0; i < Tools.Length; i++)
         {
