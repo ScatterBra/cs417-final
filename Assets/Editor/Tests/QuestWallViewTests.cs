@@ -1,10 +1,21 @@
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.XR.OpenXR;
 
 public class QuestWallViewTests
 {
+    [TestCase(BuildTargetGroup.Android)]
+    [TestCase(BuildTargetGroup.Standalone)]
+    public void QuestWallViewUsesIndependentEyePasses(BuildTargetGroup target)
+    {
+        var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(target);
+        Assert.IsNotNull(settings);
+        Assert.AreEqual(OpenXRSettings.RenderMode.MultiPass, settings.renderMode);
+    }
+
     [Test]
     public void TranslucencyPreservesWallStateAndAllowsPickingInteriorPieces()
     {
