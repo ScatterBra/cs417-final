@@ -19,7 +19,6 @@ public sealed class InteriorSamples : MonoBehaviour
     InteriorSampleBench bench;
     InteriorSampleCase contents;
     InteriorSampleCase.Sample selected;
-    string storageKey, plotSlot;
     TMP_Text supplies, trayLabel, hint, targetLabel, ghostName;
     readonly TMP_Text[] recipes = new TMP_Text[8];
     readonly Image[] cells = new Image[15];
@@ -27,28 +26,12 @@ public sealed class InteriorSamples : MonoBehaviour
     readonly TMP_Text[] names = new TMP_Text[15];
     int targetIndex;
 
-    static string Key(BuildManager manager) => "UIKEA.Interior.SampleCase.v1." + manager.saveSlot;
-
-    static InteriorSampleCase Read(string key)
-    {
-        string json = PlayerPrefs.GetString(key, "");
-        if (json.Length == 0) return null;
-        try
-        {
-            var saved = JsonUtility.FromJson<InteriorSampleCase>(json);
-            return saved != null && saved.Valid() ? saved : null;
-        }
-        catch (ArgumentException) { return null; }
-    }
-
     public static string QuickLabel(BuildManager manager)
     {
-        if (manager == null || !manager.SessionStarted) return null;
-        var key = Key(manager);
-        var saved = active != null && active.storageKey == key ? active.contents : Read(key);
-        if (saved == null || saved.pinnedKind < InteriorSampleCase.Supplies ||
-            saved.pinnedKind >= InteriorSampleCase.Patterns.Length || saved.Count(saved.pinnedKind) == 0) return null;
-        return InteriorSampleCase.Patterns[saved.pinnedKind].name;
+        var samples = manager != null ? manager.SampleCase : null;
+        if (samples == null || samples.pinnedKind < InteriorSampleCase.Supplies ||
+            samples.pinnedKind >= InteriorSampleCase.Patterns.Length || samples.Count(samples.pinnedKind) == 0) return null;
+        return InteriorSampleCase.Patterns[samples.pinnedKind].name;
     }
 
     public static void OpenPinned(GameUI ui)
@@ -63,24 +46,23 @@ public sealed class InteriorSamples : MonoBehaviour
     {
         if (ui == null) return;
         if (active == null) active = ui.GetComponent<InteriorSamples>() ?? ui.gameObject.AddComponent<InteriorSamples>();
-        if (IsOpen) { active.Close(); return; }
+        if (IsOpen && active.BoundToSession) { active.Close(); return; }
         active.ui = ui;
         active.builder = FindFirstObjectByType<BuildManager>();
         if (active.builder == null || !active.builder.SessionStarted) return;
         active.Open();
     }
 
+    bool BoundToSession => builder != null && contents != null && contents == builder.SampleCase;
+
     void Open()
     {
-        string key = Key(builder);
-        if (contents == null || key != storageKey)
+        if (!BoundToSession)
         {
-            storageKey = key;
-            plotSlot = builder.saveSlot;
-            contents = Read(key);
-            if (contents == null) { contents = new InteriorSampleCase(); contents.Restock(); }
+            contents = builder.SampleCase;
             selected = null;
             targetIndex = 0;
+            if (ghost != null) ghost.gameObject.SetActive(false);
         }
         if (overlay == null) Build();
         overlay.gameObject.SetActive(true);
@@ -109,11 +91,16 @@ public sealed class InteriorSamples : MonoBehaviour
     void LateUpdate()
     {
         if (active != this || bench == null || builder == null) return;
-        bool samePlot = builder.SessionStarted && builder.saveSlot == plotSlot;
-        if (bench.gameObject.activeSelf != samePlot) bench.gameObject.SetActive(samePlot);
+        if (!BoundToSession)
+        {
+            if (IsOpen) Close();
+            if (bench.gameObject.activeSelf) bench.gameObject.SetActive(false);
+            return;
+        }
+        if (!bench.gameObject.activeSelf) bench.gameObject.SetActive(true);
         if (!IsOpen)
         {
-            if (samePlot && !GameUI.InteriorModalOpen && !VRModeManager.Active &&
+            if (!GameUI.InteriorModalOpen && !VRModeManager.Active &&
                 UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame == true &&
                 (EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject()))
             {
@@ -124,7 +111,6 @@ public sealed class InteriorSamples : MonoBehaviour
             }
             return;
         }
-        if (!builder.SessionStarted) { Close(); return; }
         var size = overlay.rect.size;
         float scale = Mathf.Min(1f, size.x / 1150f, size.y / 696f);
         if (scale > 0) sheet.localScale = Vector3.one * scale;
@@ -171,7 +157,7 @@ public sealed class InteriorSamples : MonoBehaviour
         Label(sheet, "Finish workbench", 34, -307, 294, 440, 52);
         Button("Done", 479, 294, 112, 46, Close);
         trayLabel = Label(sheet, "Supply tray", 21, -392, 238, 250, 35);
-        Button("Restock tray", -110, 238, 160, 36, () => { contents.Restock(); Changed("Missing raw supplies refilled in available tray slots."); });
+        Button("Restock tray", -110, 238, 160, 36, () => { contents.Restock(); Sync("Missing raw supplies refilled in available tray slots."); });
 
         var image = new GameObject("Physical supply tray", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         tray = (RectTransform)image.transform;
@@ -191,7 +177,7 @@ public sealed class InteriorSamples : MonoBehaviour
         {
             if (selected == null || !selected.Packed || selected.kind < InteriorSampleCase.Supplies) { Sync("Choose a packed finish to pin to the quick bar."); return; }
             contents.pinnedKind = selected.kind;
-            Changed("Pinned " + InteriorSampleCase.Patterns[selected.kind].name + " to your furniture quick bar.");
+            Sync("Pinned " + InteriorSampleCase.Patterns[selected.kind].name + " to your furniture quick bar.");
         });
         Button("Return to tray", -114,-71,165,36, ReturnSelected);
         grid = Surface(sheet,"Case cells",new Vector2(-270,-161),new Vector2(5*CellW,3*CellH),new Color(.12f,.16f,.18f));
@@ -252,25 +238,25 @@ public sealed class InteriorSamples : MonoBehaviour
 
     void Make(int kind)
     {
-        if (contents.Craft(kind,out var made,out var message)) { selected = made; Changed(message); }
+        if (contents.Craft(kind,out var made,out var message)) { selected = made; Sync(message); }
         else Sync(message);
     }
 
     void ReturnSelected()
     {
-        if (selected != null && contents.ReturnToBench(selected)) { selected = null; Changed("Swatch returned to the physical tray."); }
+        if (selected != null && contents.ReturnToBench(selected)) { selected = null; Sync("Swatch returned to the physical tray."); }
         else Sync(selected == null ? "Select a packed sample first." : "Tray full. Pick up a sample before returning one.");
     }
 
     void CollectInWorld(int slot)
     {
-        if (slot < 0 || GameUI.InteriorModalOpen || builder == null || !builder.SessionStarted || Key(builder) != storageKey) return;
+        if (slot < 0 || GameUI.InteriorModalOpen || !BoundToSession) return;
         var sample = contents.OnBench(slot);
         if (sample == null) return;
         if (!contents.Pack(sample)) { ui.ShowToast("Sample case full. Rearrange it in Furn > Samples."); return; }
         selected = sample;
         string message = InteriorSampleCase.Patterns[sample.kind].name + " collected in your sample case.";
-        Changed(message);
+        Sync(message);
         ui.ShowToast(message);
         FindFirstObjectByType<InteriorDecorationCatalog>()?.RefreshIfOpen();
     }
@@ -324,13 +310,6 @@ public sealed class InteriorSamples : MonoBehaviour
         if (message != null) hint.text = message;
     }
 
-    void Changed(string message)
-    {
-        PlayerPrefs.SetString(storageKey,JsonUtility.ToJson(contents));
-        PlayerPrefs.Save();
-        Sync(message);
-    }
-
     static bool Local(RectTransform area, PointerEventData e, out Vector2 point)
     {
         // Tracked XR pointers carry the actual world-space hit on the panel.
@@ -365,7 +344,7 @@ public sealed class InteriorSamples : MonoBehaviour
         var hit = Hit(isTray,e);
         if (isTray && hit != null)
         {
-            if (contents.Pack(hit)) { selected = hit; Changed("Packed "+InteriorSampleCase.Patterns[hit.kind].name+"."); }
+            if (contents.Pack(hit)) { selected = hit; Sync("Packed "+InteriorSampleCase.Patterns[hit.kind].name+"."); }
             else Sync("No space in the case for this sample.");
         }
         else if (!isTray && hit != null) { selected = hit; Sync(InteriorSampleCase.Patterns[hit.kind].name+" selected. Drag it, or tap an empty cell."); }
@@ -401,7 +380,7 @@ public sealed class InteriorSamples : MonoBehaviour
         if (selected == null) return;
         if (Cell(e,out int x,out int y))
         {
-            if (contents.Place(selected,x,y)) Changed("Sample packed at "+(x+1)+", "+(y+1)+".");
+            if (contents.Place(selected,x,y)) Sync("Sample packed at "+(x+1)+", "+(y+1)+".");
             else Sync("Sample overlaps another item or the edge of the case.");
         }
         else if (Local(tray,e,out _) && selected.Packed) ReturnSelected();

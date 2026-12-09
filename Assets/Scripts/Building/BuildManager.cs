@@ -118,6 +118,7 @@ public class BuildManager : MonoBehaviour
     BuildingData initialPlot;
     BuildingData sessionStart;
     public bool SessionStarted { get; private set; }
+    public InteriorSampleCase SampleCase { get; private set; }
     public bool FreeMode { get; private set; }
 
     FurnitureItem selectedFurniture;
@@ -225,6 +226,9 @@ public class BuildManager : MonoBehaviour
         overviewMode = false;
         ApplyLevel(true);
         ClearUndo(); // history belongs to one plot
+        // Loose supplies belong to this play session. Furniture finishes live in the building save.
+        SampleCase = new InteriorSampleCase();
+        SampleCase.Restock();
         SessionStarted = true;
         PlotEpoch++;
     }
@@ -240,6 +244,7 @@ public class BuildManager : MonoBehaviour
         if (grid != null) BuildingSerializer.SaveToFile(grid, autoSlot);
         ClearLayoutInteraction();
         SessionStarted = false;
+        SampleCase = null;
     }
 
     void OnDestroy()
