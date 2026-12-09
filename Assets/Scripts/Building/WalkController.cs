@@ -28,6 +28,37 @@ public class WalkController : MonoBehaviour
         VRModeManager.Active ? (Walking ? VRModeManager.Instance.RigTransform : null)
         : walker != null ? walker.transform : null;
 
+    // Consume the press even if the door can't move (e.g. the player is in
+    // the doorway), so the selected build tool cannot act on the same wall.
+    internal bool TryUseDoor(Ray ray)
+    {
+        var body = WalkerTransform;
+        if (!Walking || body == null) return false;
+        var wall = FindReachableDoor(ray, body);
+        if (wall == null) return false;
+
+        if (wall.TryToggleDoor(cam.transform.position, body.GetComponent<CharacterController>()))
+            GameUI.Instance?.ShowToast(wall.IsDoorOpen ? "Door opened" : "Door closed");
+        else
+            GameUI.Instance?.ShowToast("Step clear of the door to move it.");
+        return true;
+    }
+
+    static WallPiece FindReachableDoor(Ray ray, Transform body)
+    {
+        const float reach = 2.5f;
+        Collider nearest = null;
+        float best = float.PositiveInfinity;
+        foreach (var hit in Physics.RaycastAll(ray, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider.transform.IsChildOf(body) || hit.distance >= best) continue;
+            nearest = hit.collider;
+            best = hit.distance;
+        }
+        var wall = nearest != null ? nearest.GetComponentInParent<WallPiece>() : null;
+        return wall != null && GridSystem.IsDoorLike(wall.opening) ? wall : null;
+    }
+
     void Start()
     {
         grid = FindFirstObjectByType<GridSystem>();
@@ -75,9 +106,16 @@ public class WalkController : MonoBehaviour
 
         if (VRModeManager.Active)
         {
-            // VR: the XR rig itself goes 1:1 and stands on the spawn floor;
-            // XRI locomotion (move / turn / teleport / gravity) drives it.
-            VRModeManager.Instance.BeginWalk(spawn);
+            var vr = VRModeManager.Instance;
+            if (!vr.TryFindWalkEntry(spawn, lv, out var clearSpawn))
+            {
+                Walking = false;
+                bm?.SnapReveal(); // restore the edited storey's view after the failed entry
+                GameUI.Instance?.ShowToast("Make room on this floor before walking.");
+                return;
+            }
+            vr.BeginWalk(clearSpawn);
+            GameUI.Instance?.ShowToast("Point at a nearby door or its frame and press the right trigger.");
             return;
         }
 
@@ -96,6 +134,7 @@ public class WalkController : MonoBehaviour
         if (isoCam != null) isoCam.enabled = false;
         cam.orthographic = false;
         cam.fieldOfView = 70f;
+        GameUI.Instance?.ShowToast("Click or tap a nearby door or its frame to open or close it.");
     }
 
     public void ExitWalk()

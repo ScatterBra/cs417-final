@@ -50,7 +50,12 @@ public static class InteriorSamplesValidation
                 string folder = Path.Combine(Path.GetTempPath(),"uikea-samples-"+Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(folder);
                 builder.saveSlot = Path.Combine(folder,"building_free");
+                key = "UIKEA.Interior.SampleCase.v1."+builder.saveSlot;
+                var previousRun = new InteriorSampleCase { pinnedKind = InteriorSampleCase.Supplies };
+                previousRun.samples.Add(new InteriorSampleCase.Sample { kind=InteriorSampleCase.Supplies, bench=-1 });
+                PlayerPrefs.SetString(key, JsonUtility.ToJson(previousRun));
                 Click("Btn_FREE BUILD");
+                Check(InteriorSamples.QuickLabel(builder)==null, "old pinned swatch is absent before first opening the case");
                 builder.grid.ClearAll();
                 clearedFrame=Time.frameCount;
                 stage=-1;
@@ -67,7 +72,7 @@ public static class InteriorSamplesValidation
                 GameUI.Instance.ToggleCatalog();
                 Click("Btn_Samples");
                 Check(InteriorSamples.IsOpen && GameUI.InteriorModalOpen, "workbench reachable through furniture catalog with world input gated");
-                key = "UIKEA.Interior.SampleCase.v1."+builder.saveSlot;
+                CheckFreshCase();
                 stage=1;
                 return;
             }
@@ -79,17 +84,16 @@ public static class InteriorSamplesValidation
                 var from = Screen(tray,bench.SlotUV(0));
                 var to = Screen(grid,new Vector2(.1f,.834f));
                 Drag(tray,from,to);
-                var c = Saved();
+                var c = builder.SampleCase;
                 Check(c.Count(0)==1 && c.OnBench(0)==null,"ray selects the physical flax; dragging packs it in cell 1,1");
                 ClickAt(tray,Screen(tray,bench.SlotUV(4)));
-                Check(Saved().Count(4)==1, "wax collected from the tray on click");
+                Check(c.Count(4)==1, "wax collected from the tray on click");
                 Drag(grid,to,Screen(grid,new Vector2(.90f,.13f)));
-                Check(Saved().At(0,0)?.kind == 0,"invalid edge drop leaves tall flax in its original cells");
+                Check(c.At(0,0)?.kind == 0,"invalid edge drop leaves tall flax in its original cells");
                 Drag(grid,to,Screen(grid,new Vector2(.70f,.83f)));
-                Check(Saved().At(3,0)?.kind == 0,"valid drag rearranges the same item");
+                Check(c.At(3,0)?.kind == 0,"valid drag rearranges the same item");
                 Click("Btn_Linen");
-                var made = Saved();
-                Check(made.Count(0)==0 && made.Count(4)==0 && made.Count(5)==1,"button crafts exactly one linen from flax and wax");
+                Check(c.Count(0)==0 && c.Count(4)==0 && c.Count(5)==1,"button crafts exactly one linen from flax and wax");
                 Click("Btn_Apply packed finish");
                 Check(builder.grid.EnumerateFurniture().Single().finish==FurnitureFinish.Linen,"applied finish targets the placed chair");
                 Click("Btn_Pin swatch");
@@ -111,7 +115,7 @@ public static class InteriorSamplesValidation
                 Click("Quick_PackedSwatch");
                 Check(InteriorSamples.IsOpen,"pinned swatch reopens from the hotswap row");
                 Click("Btn_Return to tray");
-                var returned = Saved();
+                var returned = builder.SampleCase;
                 Check(returned.Count(5)==0 && returned.samples.Any(s=>!s.Packed && s.kind==5),"dropped crafted linen returns to the physical tray");
                 int slot = returned.samples.Single(s=>!s.Packed && s.kind==5).bench;
                 var bench = UnityEngine.Object.FindFirstObjectByType<InteriorSampleBench>();
@@ -123,12 +127,27 @@ public static class InteriorSamplesValidation
                 var pickup=token.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable>();
                 Check(pickup!=null,"world swatch exposes an XR selection target");
                 pickup.selectEntered.Invoke(new UnityEngine.XR.Interaction.Toolkit.SelectEnterEventArgs());
-                Check(Saved().Count(5)==1 && Saved().pinnedKind==5,"world selection recollects the dropped swatch and restores the shortcut");
+                Check(returned.Count(5)==1 && returned.pinnedKind==5,"world selection recollects the dropped swatch and restores the shortcut");
                 builder.SaveGame();
                 builder.Undo();
                 Check(builder.grid.EnumerateFurniture().Single().finish==FurnitureFinish.Original,"undo restores the chair finish");
                 builder.LoadGame();
                 Check(builder.grid.EnumerateFurniture().Single().finish==FurnitureFinish.Linen,"manual save reloads the crafted furniture finish");
+                Check(InteriorSamples.QuickLabel(builder)=="Linen", "loading the plot during this session preserves the packed and pinned Linen");
+                builder.EndSession();
+                builder.BeginSession(true);
+                Check(builder.LastSessionRestored && builder.grid.EnumerateFurniture().Single().finish==FurnitureFinish.Linen,
+                    "restarting the same plot restores the chair with its applied finish");
+                Check(InteriorSamples.QuickLabel(builder)==null, "the previous session's pin is gone before opening the workbench");
+                InteriorSamples.Toggle(GameUI.Instance);
+                CheckFreshCase();
+                var fresh = builder.SampleCase;
+                Check(fresh.Pack(fresh.OnBench(0)) && fresh.Pack(fresh.OnBench(4)), "packed fresh flax and wax");
+                Click("Btn_Linen");
+                Click("Btn_Pin swatch");
+                Click("Btn_Reset bench");
+                CheckFreshCase();
+                Check(InteriorSamples.QuickLabel(builder)==null, "manual reset clears the pinned finish");
                 builder.EndSession();
                 Finish(true);
             }
@@ -209,7 +228,19 @@ public static class InteriorSamplesValidation
         }
     }
 
-    static InteriorSampleCase Saved() => JsonUtility.FromJson<InteriorSampleCase>(PlayerPrefs.GetString(key));
+    static void CheckFreshCase()
+    {
+        var samples = builder.SampleCase;
+        Check(samples.samples.Count==InteriorSampleCase.Supplies && samples.pinnedKind==-1 &&
+            Enumerable.Range(0,InteriorSampleCase.Supplies).All(i=>samples.OnBench(i)?.kind==i),
+            "the fresh tray has one of each raw material in its original slot");
+        var cells = GameObject.Find("Case cells").transform;
+        Check(!cells.Cast<Transform>().Any(t=>t.name=="Packed swatch" && t.gameObject.activeSelf),
+            "the visible case has no packed swatches");
+        var bench = UnityEngine.Object.FindFirstObjectByType<InteriorSampleBench>();
+        Check(bench.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable>().Length==InteriorSampleCase.Supplies,
+            "the physical tray shows exactly five collectable samples");
+    }
     static Vector2 Screen(RectTransform rect, Vector2 uv) => RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(Rect.NormalizedToPoint(rect.rect,uv)));
     static void ClickAt(RectTransform r,Vector2 pos)
     {

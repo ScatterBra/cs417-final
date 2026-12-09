@@ -94,6 +94,10 @@ public class BuildManager : MonoBehaviour
     IsoCameraController camController;
     Transform ghost;
     MeshRenderer ghostRenderer;
+    // furniture preview: the real model (meshes only), with the ghost box as a footprint plate
+    Transform furnModelGhost;
+    FurnitureItem furnModelItem;
+    bool showingFurnitureGhost;
     Material ghostOkMat, ghostBadMat;
 
     bool floorDragging;
@@ -118,6 +122,7 @@ public class BuildManager : MonoBehaviour
     BuildingData initialPlot;
     BuildingData sessionStart;
     public bool SessionStarted { get; private set; }
+    public InteriorSampleCase SampleCase { get; private set; }
     public bool FreeMode { get; private set; }
 
     FurnitureItem selectedFurniture;
@@ -157,6 +162,7 @@ public class BuildManager : MonoBehaviour
     Vector2 walkTapStart;
     float walkTapTime;
     bool walkTapValid;
+    bool walkDoorPress;
 
     void Start()
     {
@@ -224,6 +230,9 @@ public class BuildManager : MonoBehaviour
         overviewMode = false;
         ApplyLevel(true);
         ClearUndo(); // history belongs to one plot
+        // Loose supplies belong to this play session. Furniture finishes live in the building save.
+        SampleCase = new InteriorSampleCase();
+        SampleCase.Restock();
         SessionStarted = true;
         PlotEpoch++;
     }
@@ -239,6 +248,7 @@ public class BuildManager : MonoBehaviour
         if (grid != null) BuildingSerializer.SaveToFile(grid, autoSlot);
         ClearLayoutInteraction();
         SessionStarted = false;
+        SampleCase = null;
     }
 
     void OnDestroy()
@@ -524,14 +534,8 @@ public class BuildManager : MonoBehaviour
         if (grid == null) return;
         if (tool == Tool.Furniture && selectedFurniture != null && hasPendingFurn)
         {
-            var fpt = GridSystem.FurnFootprint(selectedFurniture, furnRot);
-            float s = grid.SubCell;
             bool ok = FurniturePlacementError(pendingSx, pendingSz) == null;
-            Vector3 center = grid.transform.TransformPoint(new Vector3(
-                pendingSx * s + fpt.x * 0.5f,
-                grid.LevelBaseY(currentLevel) + 0.12f + selectedFurniture.size.y * 0.5f,
-                pendingSz * s + fpt.y * 0.5f));
-            ShowGhost(center, new Vector3(fpt.x, selectedFurniture.size.y, fpt.y) * 1.02f, ok);
+            ShowFurnitureGhost(pendingSx, pendingSz, ok);
         }
         else if (tool == Tool.Stair && hasPendingStair)
         {
@@ -611,7 +615,10 @@ public class BuildManager : MonoBehaviour
         get
         {
             if (!SessionStarted || !ShowPlacementControls || tool != Tool.Furniture || grid == null) return "";
-            if (!hasPendingFurn) return "Tap a location to preview furniture.";
+            if (!hasPendingFurn)
+                return VRModeManager.Active
+                    ? "Aim to preview, pull the trigger to place." + (walk != null && walk.Walking ? " A turns it." : "")
+                    : "Tap a location to preview furniture.";
             return FurniturePlacementError(pendingSx, pendingSz)
                 ?? "Ready: rotate or confirm placement.";
         }
@@ -926,6 +933,20 @@ public class BuildManager : MonoBehaviour
             return;
         }
 
+        var ray = vrPointer ? vrRay : cam.ScreenPointToRay(pointerPos);
+        if (pressedNow)
+            walkDoorPress = walking && walk.TryUseDoor(ray);
+        if (walkDoorPress)
+        {
+            floorDragging = gestureActive = gestureIsPan = false;
+            eraseLock = EraseKind.None;
+            if (!hasPendingFurn) HideGhost();
+            if (!hasPendingStair) HideStairGhost();
+            HideRoofGhost();
+            if (releasedNow || !press) walkDoorPress = false;
+            return;
+        }
+
         // --- tap vs pan: a short press is a tap (build action on release); once the
         // pointer travels far enough it becomes a one-finger camera pan (except the
         // Floor tool, which keeps its rectangle drag) ---
@@ -979,7 +1000,6 @@ public class BuildManager : MonoBehaviour
 
         float planeY = grid.transform.position.y + grid.LevelBaseY(currentLevel);
         var plane = new Plane(Vector3.up, new Vector3(0f, planeY, 0f));
-        var ray = vrPointer ? vrRay : cam.ScreenPointToRay(pointerPos);
 
         // Geometry-first picking: aim at what you see (walls, furniture, stairs,
         // roofs are tall — the flat build plane alone would force aiming at their
@@ -1369,6 +1389,7 @@ public class BuildManager : MonoBehaviour
                 {
                     pendingStairCell = new Vector2Int(px, pz);
                     hasPendingStair = true;
+                    if (VRModeManager.Active) { ConfirmPlacement(); break; } // headset: the trigger places
                 }
                 if (hasPendingStair) RefreshPendingGhost();
                 else if (grid.TryGetCellAt(p, out int x, out int z))
@@ -1696,6 +1717,7 @@ public class BuildManager : MonoBehaviour
     /// every other caller gets an axis-aligned box.</summary>
     void ShowGhost(Vector3 worldPos, Vector3 scale, bool ok, Quaternion rotation)
     {
+        if (!showingFurnitureGhost) HideFurnitureModel();
         ghost.gameObject.SetActive(true);
         ghost.SetPositionAndRotation(worldPos, rotation);
         ghost.localScale = scale;
@@ -1726,6 +1748,11 @@ public class BuildManager : MonoBehaviour
         if (hasPendingFurn)
         {
             RefreshPendingGhost();
+            if (tapNow && VRModeManager.Active)
+            {
+                ConfirmPlacement(); // headset: the trigger both aims and places, no separate Confirm
+                return;
+            }
             if (tapNow)
             {
                 StudioFeedback.Play(ghost.position, StudioCue.Preview);
@@ -1742,17 +1769,83 @@ public class BuildManager : MonoBehaviour
             int sz = Mathf.RoundToInt((lp.z - fpt.y * 0.5f) / s);
             grid.SnapFurnitureToWall(selectedFurniture, ref sx, ref sz, furnRot, currentLevel);
             bool ok = FurniturePlacementError(sx, sz) == null;
-            Vector3 center = grid.transform.TransformPoint(new Vector3(
-                sx * s + fpt.x * 0.5f,
-                grid.LevelBaseY(currentLevel) + 0.12f + selectedFurniture.size.y * 0.5f,
-                sz * s + fpt.y * 0.5f));
-            ShowGhost(center, new Vector3(fpt.x, selectedFurniture.size.y, fpt.y) * 1.02f, ok);
+            ShowFurnitureGhost(sx, sz, ok);
         }
     }
 
     void HideGhost()
     {
         if (ghost != null) ghost.gameObject.SetActive(false);
+        HideFurnitureModel();
+    }
+
+    /// <summary>Furniture preview at a sub-cell spot: the item's own model, placed exactly
+    /// as GridSystem will place it, plus a thin green / red plate on its footprint that
+    /// says whether it fits. (A full-size box hid what the furniture looks like.)</summary>
+    void ShowFurnitureGhost(int sx, int sz, bool ok)
+    {
+        var item = selectedFurniture;
+        var fpt = GridSystem.FurnFootprint(item, furnRot);
+        float s = grid.SubCell;
+        Vector3 foot = new Vector3(sx * s + fpt.x * 0.5f, grid.LevelBaseY(currentLevel) + 0.12f, sz * s + fpt.y * 0.5f);
+
+        if (furnModelGhost == null || furnModelItem != item) BuildFurnitureModelGhost(item);
+        furnModelGhost.gameObject.SetActive(true);
+        furnModelGhost.localPosition = foot;
+        furnModelGhost.localRotation = Quaternion.Euler(0f, 90f * furnRot, 0f);
+
+        showingFurnitureGhost = true;
+        ShowGhost(grid.transform.TransformPoint(foot + Vector3.up * 0.02f), new Vector3(fpt.x * 1.02f, 0.04f, fpt.y * 1.02f), ok);
+        showingFurnitureGhost = false;
+    }
+
+    void BuildFurnitureModelGhost(FurnitureItem item)
+    {
+        if (furnModelGhost != null) Destroy(furnModelGhost.gameObject);
+        furnModelGhost = new GameObject("FurnitureModelGhost").transform;
+        furnModelGhost.SetParent(grid.transform, false); // same space as placed furniture
+        furnModelItem = item;
+        if (item.prefab != null) CopyMeshes(item.prefab.transform, furnModelGhost, true);
+        else
+        {
+            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(box.GetComponent<Collider>());
+            box.transform.SetParent(furnModelGhost, false);
+            box.transform.localPosition = new Vector3(0f, item.size.y * 0.5f, 0f);
+            box.transform.localScale = item.size;
+            var block = new MaterialPropertyBlock();
+            block.SetColor("_BaseColor", item.color);
+            box.GetComponent<MeshRenderer>().SetPropertyBlock(block);
+        }
+    }
+
+    /// <summary>Copy only meshes and materials, so the preview has no colliders (never
+    /// catches the build ray) and runs none of the prefab's interaction scripts.</summary>
+    static void CopyMeshes(Transform source, Transform parent, bool isRoot)
+    {
+        if (!source.gameObject.activeSelf) return;
+        var node = new GameObject(source.name).transform;
+        node.SetParent(parent, false);
+        if (!isRoot)
+        {
+            node.localPosition = source.localPosition;
+            node.localRotation = source.localRotation;
+        }
+        node.localScale = source.localScale;
+        if (source.TryGetComponent<MeshFilter>(out var mf) && source.TryGetComponent<MeshRenderer>(out var mr)
+            && mr.enabled && mf.sharedMesh != null)
+        {
+            node.gameObject.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+            var copy = node.gameObject.AddComponent<MeshRenderer>();
+            copy.sharedMaterials = mr.sharedMaterials;
+            copy.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        foreach (Transform child in source) CopyMeshes(child, node, false);
+    }
+
+    void HideFurnitureModel()
+    {
+        if (furnModelGhost != null && furnModelGhost.gameObject.activeSelf) furnModelGhost.gameObject.SetActive(false);
     }
 
     void ShowStairGhost(Vector3 worldPos, float yaw, bool ok)

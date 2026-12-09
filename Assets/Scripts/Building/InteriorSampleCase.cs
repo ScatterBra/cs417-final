@@ -95,6 +95,13 @@ public sealed class InteriorSampleCase
         return false;
     }
 
+    public void ResetToInitialSupplies()
+    {
+        samples.Clear();
+        pinnedKind = -1;
+        Restock();
+    }
+
     public void Restock()
     {
         for (int kind = 0; kind < Supplies; kind++)

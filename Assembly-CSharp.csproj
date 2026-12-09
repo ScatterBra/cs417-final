@@ -52,7 +52,6 @@
     <Analyzer Include="C:\Program Files\Unity\Hub\Editor\6000.5.6f1\Editor\Data\BCLExtensions\TargetingPacks\netstandard2.1\analyzers\dotnet\roslyn4.0\cs\System.Text.Json.SourceGeneration.dll" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Assets\Scripts\Building\VRControlsCard.cs" />
     <Compile Include="Assets\Scripts\Building\FeedbackFX.cs" />
     <Compile Include="Assets\Scripts\Building\RoofPiece.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_TextEventHandler.cs" />
@@ -64,6 +63,7 @@
     <Compile Include="Assets\Scripts\Building\InteriorSampleOutline.cs" />
     <Compile Include="Assets\Scripts\Building\InteriorWorkshopTrophies.cs" />
     <Compile Include="Assets\Scripts\Evaluation\HouseNavMesh.cs" />
+    <Compile Include="Assets\Scripts\Building\VRHandMenus.cs" />
     <Compile Include="Assets\Scripts\Building\InteriorDecorationCatalog.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\Benchmark02.cs" />
     <Compile Include="Assets\Scripts\Building\GameUI.Inspect.cs" />
@@ -74,7 +74,9 @@
     <Compile Include="Assets\Scripts\Evaluation\SpaceAnalysis.cs" />
     <Compile Include="Assets\Scripts\Building\FinishInspectionKit.cs" />
     <Compile Include="Assets\Scripts\Building\InteriorWorkshop.cs" />
+    <Compile Include="Assets\Scripts\Building\QuestUIInteractionCaster.cs" />
     <Compile Include="Assets\Scripts\Building\CareerRewardDisplay.cs" />
+    <Compile Include="Assets\Scripts\Building\QuestUIHover.cs" />
     <Compile Include="Assets\Scripts\Building\GridSystem.Stats.cs" />
     <Compile Include="Assets\Scripts\Building\NorenBreeze.cs" />
     <Compile Include="Assets\Scripts\Building\GridSystem.Toon.cs" />
@@ -87,7 +89,6 @@
     <Compile Include="Assets\Scripts\ClientBrief\ClientBriefPanel.cs" />
     <Compile Include="Assets\Scripts\Environment\CityBackdrop.cs" />
     <Compile Include="Assets\Scripts\Building\FinishInspectionTool.cs" />
-    <Compile Include="Assets\Scripts\Building\VRControllerLessons.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexJitter.cs" />
     <Compile Include="Assets\Scripts\Building\GameUI.Tutorial.cs" />
     <Compile Include="Assets\Scripts\Building\GameUI.Studio.cs" />
@@ -148,6 +149,7 @@
     <Compile Include="Assets\Scripts\Building\StructureHighlights.cs" />
     <Compile Include="Assets\Scripts\Evaluation\HouseKit.cs" />
     <Compile Include="Assets\Scripts\Building\GameUI.Levels.cs" />
+    <Compile Include="Assets\Scripts\Building\VRModeManager.Quest.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\ObjectSpin.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_PhoneNumberValidator.cs" />
     <Compile Include="Assets\Scripts\Building\RuleChecker.cs" />

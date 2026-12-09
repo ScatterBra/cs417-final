@@ -19,6 +19,7 @@ public partial class GameUI
     const float HistoryW = 440f, HistoryRowH = 40f, HistoryListH = 9 * HistoryRowH;
 
     bool HistoryOpen => historyPanel != null && historyPanel.gameObject.activeSelf;
+    internal RectTransform HistoryPanel => historyPanel; // VR: re-centred in front of the eyes
 
     void BuildHistoryPanel(Transform root)
     {

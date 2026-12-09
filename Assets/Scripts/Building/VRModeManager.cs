@@ -23,19 +23,31 @@ using UnityEngine.XR.Management;
 /// Bootstraps itself when the scene has an XR Origin and an XR loader is running;
 /// without a headset the XR Origin is switched off and the desktop iso camera is used.
 ///
-/// Controls — right trigger: build (same as a click/tap) · right grip: cancel ·
-/// A: rotate · B: confirm · left menu: switch build / walk.
-/// Tabletop only — left stick: pan · right stick ←/→: orbit 90° · right stick ↑/↓: zoom ·
-/// X / Y: level down / up · right stick click: recenter · left stick click: furniture catalog.
+/// Controls — right trigger: build and place (stairs and furniture go down on the pull,
+/// no separate confirm) · right grip: cancel everything and switch to View (look and
+/// inspect only; opening the tool palette builds again) · B: walk inside / back to the model ·
+/// left menu: wrist menu · right stick click: tool
+/// palette (stick moves, A picks, B closes; see VRHandMenus).
+/// Left stick — tabletop: forward / back tilts the view between low and bird's-eye;
+/// walking: moves in all directions. Right stick while walking: snap turn.
+/// Tabletop only — right stick left/right: orbit · right stick up/down: zoom ·
+/// X / Y: level down / up.
+/// Walking only — A: rotate the furniture being placed (the starter rig's jump is off).
+
 /// </summary>
-public class VRModeManager : MonoBehaviour
+public partial class VRModeManager : MonoBehaviour
 {
-    /// <summary>Controller actions the player performed, for the controller lessons
-    /// (<see cref="VRControllerLessons"/>). The float is an amount where it matters:
-    /// seconds of panning, degrees of orbit, zoom (log of the scale change).</summary>
-    public enum ControllerAction { PressUI, Pan, Orbit, Zoom, Recenter, LevelUp, LevelDown, WalkToggle }
+    /// <summary>Controller actions the player performed, for the Tutorial level's coach
+    /// (GameUI.Tutorial). The float is an amount where it matters:
+    /// degrees of orbit or pitch, zoom (log of the scale change).</summary>
+    public enum ControllerAction { PressUI, Orbit, Pitch, Zoom, LevelUp, LevelDown, WalkToggle, PaletteOpen, PalettePick, WristMenu }
     public event System.Action<ControllerAction, float> Performed;
     void Raise(ControllerAction a, float amount = 1f) => Performed?.Invoke(a, amount);
+    internal void RaiseFromMenus(ControllerAction a) => Raise(a);
+
+    /// <summary>True while the tool palette owns the right stick, A and B (this frame too,
+    /// so the B that closes it doesn't also walk you into the house).</summary>
+    static bool PaletteHasInput => VRHandMenus.PaletteOpen || VRHandMenus.PaletteInputFrame == Time.frameCount;
 
     public static VRModeManager Instance { get; private set; }
     public static bool Active => Instance != null && Instance.isActiveAndEnabled;
@@ -49,8 +61,6 @@ public class VRModeManager : MonoBehaviour
     [Tooltip("Horizontal distance from the head to the model centre, in player metres.")]
     public float viewDistance = 0.9f;
     public float zoomRate = 1.2f;
-    [Tooltip("Pan speed in player metres per second.")]
-    public float panSpeed = 0.6f;
     public float stickDeadzone = 0.25f;
 
     [Header("HUD: every UI panel is fixed to the view (player metres)")]
@@ -60,9 +70,9 @@ public class VRModeManager : MonoBehaviour
     public float hudWidth = 0.7f;
 
     [Header("Menu pages: a big screen in a quiet room (player metres)")]
-    [Tooltip("Home, level select and studio pages hang on a fixed screen in a dark room; the 3D model is hidden.")]
-    public float menuScreenDistance = 1.8f;
-    public float menuScreenWidth = 2.6f;
+    [Tooltip("Home, level select and studio pages hang on a fixed screen floating in the sky; the 3D model is hidden.")]
+    public float menuScreenDistance = 1.2f;
+    public float menuScreenWidth = 2.1f;   // ~80 degrees wide at 1.2 m: level cards read about 20% larger than before
 
     [Header("Controller ray")]
     [Tooltip("Ray thickness compared with the XRI default.")]
@@ -71,12 +81,17 @@ public class VRModeManager : MonoBehaviour
     [Header("Turning")]
     [Tooltip("Tabletop orbit speed, degrees per second at full stick.")]
     public float orbitSpeed = 45f;
-    [Tooltip("Walk-mode smooth turn speed, degrees per second at full stick.")]
-    public float walkTurnSpeed = 45f;
+    [Tooltip("Walk-mode snap turn step, degrees per flick of the right stick.")]
+    public float walkSnapAngle = 45f;
+
+    [Header("Tabletop pitch (left stick forward / back)")]
+    [Tooltip("Degrees per second at full stick: forward climbs towards straight overhead (bird's-eye), back sinks towards the horizon.")]
+    public float pitchSpeed = 40f;
+    [Tooltip("Lowest and highest point on the hemisphere around the house, in degrees above the horizon.")]
+    public float minElevation = 5f;
+    public float maxElevation = 89f;
 
     [Header("Build-mode range (tabletop)")]
-    [Tooltip("How far past the edge of the plot the model centre can be panned, in grid cells.")]
-    public float panMarginCells = 2f;
     [Tooltip("How far the head may wander from the plot edge, in player metres (walking around the table).")]
     public float headMargin = 1.5f;
 
@@ -115,7 +130,7 @@ public class VRModeManager : MonoBehaviour
     float menuSettleUntil;
     Vector2 plotMin, plotMax; // world XZ of the plot, for the build-mode range
 
-    InputAction trigger, grip, leftStick, rightStick, rightStickClick, catalogToggle, btnA, btnB, btnX, btnY, menu;
+    InputAction trigger, grip, leftStick, rightStick, btnA, btnB, btnX, btnY, menu;
 
     // ---------------------------------------------------------------- bootstrap
 
@@ -167,11 +182,20 @@ public class VRModeManager : MonoBehaviour
 
         CreateActions();
 
-        // walk mode: smooth (continuous) turning instead of the starter rig's snap turn
+        // walk mode: snap turning on the right stick
         foreach (var m in o.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets.ControllerInputActionManager>(true))
-            m.smoothTurnEnabled = true;
-        foreach (var turn in o.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning.ContinuousTurnProvider>(true))
-            turn.turnSpeed = walkTurnSpeed;
+            m.smoothTurnEnabled = false;
+        foreach (var turn in o.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning.SnapTurnProvider>(true))
+            turn.turnAmount = walkSnapAngle;
+        // A is "rotate furniture" while walking, so the starter rig's A-to-jump is switched off
+        foreach (var jump in o.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Jump.JumpProvider>(true))
+            jump.enabled = false;
+        // walk mode: the left stick walks in every direction
+        foreach (var move in o.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement.ContinuousMoveProvider>(true))
+        {
+            move.enabled = true;
+            move.enableStrafe = true;
+        }
     }
 
     void CreateActions()
@@ -183,12 +207,10 @@ public class VRModeManager : MonoBehaviour
         btnX = Button("<XRController>{LeftHand}/{PrimaryButton}");
         btnY = Button("<XRController>{LeftHand}/{SecondaryButton}");
         menu = Button("<XRController>{LeftHand}/{MenuButton}");
-        rightStickClick = Button("<XRController>{RightHand}/{Primary2DAxisClick}");
-        catalogToggle = Button("<XRController>{LeftHand}/{Primary2DAxisClick}");
-        leftStick = new InputAction(type: InputActionType.Value, binding: "<XRController>{LeftHand}/{Primary2DAxis}", expectedControlType: "Vector2");
         rightStick = new InputAction(type: InputActionType.Value, binding: "<XRController>{RightHand}/{Primary2DAxis}", expectedControlType: "Vector2");
-        leftStick.Enable();
         rightStick.Enable();
+        leftStick = new InputAction(type: InputActionType.Value, binding: "<XRController>{LeftHand}/{Primary2DAxis}", expectedControlType: "Vector2");
+        leftStick.Enable();
     }
 
     static InputAction Button(string path)
@@ -218,13 +240,11 @@ public class VRModeManager : MonoBehaviour
         scale = startScale;
         BeginTabletop();
         StartCoroutine(SetupWorldSpaceUI());
-        gameObject.AddComponent<VRControllerLessons>().Init(this, bm);
-        VRControlsCard.Create(FindChildRecursive(rig, "Left Controller"), xrCam, rig, () => tabletop);
     }
 
     void OnDestroy()
     {
-        foreach (var a in new[] { trigger, grip, leftStick, rightStick, rightStickClick, catalogToggle, btnA, btnB, btnX, btnY, menu })
+        foreach (var a in new[] { trigger, grip, leftStick, rightStick, btnA, btnB, btnX, btnY, menu })
             a?.Dispose();
         if (Instance == this) Instance = null;
     }
@@ -244,6 +264,7 @@ public class VRModeManager : MonoBehaviour
     public void BeginWalk(Vector3 floorPoint)
     {
         tabletop = false;
+        Upright(); // walking stands on a level floor
         SetScale(1f);
         PlaceHead(floorPoint, floorPoint.y);
         if (rigCC != null) rigCC.enabled = true;
@@ -256,6 +277,7 @@ public class VRModeManager : MonoBehaviour
     /// <summary>Put the model straight in front of the player at table height.</summary>
     void Recenter()
     {
+        Upright(); // back to the default three-quarter view, level horizon
         SyncPivotToLevel();
         SetScale(scale);
         float headYaw = xrCam.transform.eulerAngles.y;
@@ -330,7 +352,7 @@ public class VRModeManager : MonoBehaviour
         if (trigger.WasPressedThisFrame() && rightRay != null && rightRay.TryGetCurrentUIRaycastResult(out _))
             Raise(ControllerAction.PressUI);
         if (GameUI.InteriorModalOpen) return;
-        if (menu.WasPressedThisFrame() && walk != null && (bm == null || bm.SessionStarted))
+        if (btnB.WasPressedThisFrame() && !PaletteHasInput && walk != null && (bm == null || bm.SessionStarted))
         {
             walk.Toggle(); // WalkController calls back into BeginWalk / BeginTabletop
             Raise(ControllerAction.WalkToggle);
@@ -338,11 +360,8 @@ public class VRModeManager : MonoBehaviour
 
         if (bm != null && bm.SessionStarted)
         {
-            if (catalogToggle.WasPressedThisFrame() && GameUI.Instance != null)
-                GameUI.Instance.ToggleCatalog(true);
-            if (btnA.WasPressedThisFrame()) bm.RotatePlacement();
-            if (btnB.WasPressedThisFrame()) bm.ConfirmPlacement();
-            if (grip.WasPressedThisFrame() && bm.ShowPlacementControls) bm.CancelPlacement();
+            if (btnA.WasPressedThisFrame() && !tabletop && !PaletteHasInput) bm.RotatePlacement(); // indoors: turn the furniture
+            if (grip.WasPressedThisFrame()) EnterViewMode();
         }
 
         if (!tabletop) return;
@@ -356,10 +375,9 @@ public class VRModeManager : MonoBehaviour
         }
         SyncPivotToLevel();
 
-        if (rightStickClick.WasPressedThisFrame()) { Recenter(); Raise(ControllerAction.Recenter); }
 
         // Right stick left/right: smooth orbit around the model centre.
-        Vector2 rs = rightStick.ReadValue<Vector2>();
+        Vector2 rs = PaletteHasInput ? Vector2.zero : rightStick.ReadValue<Vector2>(); // palette open: the stick moves its selection
         if (Mathf.Abs(rs.x) > stickDeadzone && Mathf.Abs(rs.x) >= Mathf.Abs(rs.y))
         {
             float k = (Mathf.Abs(rs.x) - stickDeadzone) / (1f - stickDeadzone); // ease in from the deadzone
@@ -381,21 +399,53 @@ public class VRModeManager : MonoBehaviour
             }
         }
 
-        // Left stick: pan, relative to where the head is facing; the model centre
-        // stays over the plot (plus a small margin) so it can't be lost.
-        Vector2 ls = leftStick.ReadValue<Vector2>();
-        if (ls.sqrMagnitude > stickDeadzone * stickDeadzone)
-        {
-            Quaternion yawRot = Quaternion.Euler(0f, xrCam.transform.eulerAngles.y, 0f);
-            Vector3 delta = yawRot * new Vector3(ls.x, 0f, ls.y) * (panSpeed * scale * dt);
-            Vector3 next = ClampToPlot(pivot + delta, panMarginCells * (grid != null ? grid.cellSize : 1f));
-            delta = next - pivot;
-            rig.position += delta;
-            pivot += delta;
-            Raise(ControllerAction.Pan, dt);
-        }
+        // Left stick forward/back: pitch. The head travels on an arc around the model centre
+        // at the same distance, from a low three-quarter view up to nearly straight down
+        // (the desktop bird's-eye). The world never tilts, so it stays comfortable.
+        float ly = leftStick.ReadValue<Vector2>().y;
+        if (Mathf.Abs(ly) > stickDeadzone) Pitch(Mathf.Sign(ly) * (Mathf.Abs(ly) - stickDeadzone) / (1f - stickDeadzone) * pitchSpeed * dt);
+
         KeepHeadInRange();
     }
+
+    /// <summary>Hemisphere orbit: the whole rig swings round the model centre on a
+    /// horizontal axis, so the head travels over a half-sphere AND keeps looking at the
+    /// house centre, from near the horizon up to straight overhead (the bird's-eye).
+    /// This tilts the world in the headset, like an orbit camera.</summary>
+    void Pitch(float degrees)
+    {
+        Vector3 offset = xrCam.transform.position - pivot;
+        float dist = offset.magnitude;
+        if (dist < 1e-4f) return;
+        Vector3 flat = Vector3.ProjectOnPlane(offset, Vector3.up);
+        if (flat.sqrMagnitude < 1e-8f) flat = -Vector3.ProjectOnPlane(xrCam.transform.forward, Vector3.up); // overhead
+        if (flat.sqrMagnitude < 1e-8f) flat = -Vector3.ProjectOnPlane(xrCam.transform.up, Vector3.up);
+        float elevation = Mathf.Asin(Mathf.Clamp(offset.y / dist, -1f, 1f)) * Mathf.Rad2Deg;
+        float next = Mathf.Clamp(elevation + degrees, minElevation, maxElevation);
+        float delta = next - elevation;
+        if (Mathf.Abs(delta) < 1e-4f) return;
+        // axis perpendicular to the head's direction from the centre; positive lifts the head
+        Vector3 axis = Vector3.Cross(flat.normalized, Vector3.up);
+        rig.RotateAround(pivot, axis, delta);
+        Raise(ControllerAction.Pitch, Mathf.Abs(delta));
+    }
+
+    /// <summary>Right grip: drop whatever is being placed or dragged, close the tool palette
+    /// and switch to View mode, where the trigger only inspects pieces. Opening the tool
+    /// palette again leaves View mode (VRHandMenus).</summary>
+    void EnterViewMode()
+    {
+        if (bm.ShowPlacementControls) bm.CancelPlacement(); // pending stair / furniture
+        VRHandMenus.Instance?.ClosePalette();
+        if (!bm.OverviewOn)
+        {
+            bm.ToggleOverviewMode();
+            GameUI.Instance?.ShowToast("View mode: look around and inspect. Click the right stick to build again.");
+        }
+    }
+
+    /// <summary>Undo any hemisphere tilt: keep only the rig's heading.</summary>
+    void Upright() => rig.rotation = Quaternion.Euler(0f, rig.eulerAngles.y, 0f);
 
     Vector3 ClampToPlot(Vector3 p, float margin)
     {
@@ -478,6 +528,10 @@ public class VRModeManager : MonoBehaviour
                 if (panel.GetComponent<TrackedDeviceGraphicRaycaster>() == null)
                     panel.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
             }
+
+            // wrist menu (left menu button) + tool palette (right stick click); the HUD keeps the numbers
+            gameObject.AddComponent<VRHandMenus>().Init(this, rig, xrCam, rt, FindChildRecursive(rig, "Left Controller"));
+            SetupQuestPointing(rt); // hover frames, rays that reach the whole HUD (VRModeManager.Quest)
         }
 
         var es = EventSystem.current;
@@ -497,6 +551,7 @@ public class VRModeManager : MonoBehaviour
     void LateUpdate()
     {
         if (hudRt == null) return;
+        UpdateQuestUIHover();
         var ui = GameUI.Instance;
         bool menuPage = ui != null && (ui.MenuOpen || GameUI.StudioOpen);
         if (menuPage != menuPageShown)
@@ -512,6 +567,7 @@ public class VRModeManager : MonoBehaviour
             else
             {
                 LeaveLobby();
+                RestoreNonMenuUI();
                 // back to play: the same canvas becomes the head-locked HUD again
                 hudRt.SetParent(xrCam.transform, false);
                 hudRt.localScale = Vector3.one * (hudWidth / 1600f);
@@ -519,8 +575,7 @@ public class VRModeManager : MonoBehaviour
                 hudRt.localRotation = Quaternion.identity;
             }
         }
-        if (menuPage && rightStickClick.WasPressedThisFrame())
-            menuSettleUntil = Time.unscaledTime + 0.1f; // right stick click: bring the menu back in front
+        if (menuPage) HideNonMenuUI();
         if (menuPage) PlaceMenuScreen();
         else if (Time.unscaledTime >= nextDimScan)
         {
@@ -551,6 +606,49 @@ public class VRModeManager : MonoBehaviour
         dimScan.Clear();
     }
 
+    // HUD pieces hidden while the floating menu is up, with the group values to put back
+    readonly Dictionary<CanvasGroup, (float alpha, bool blocks, bool added)> hiddenUI = new();
+
+    /// <summary>The menu screen is the same canvas as the in-game HUD. On desktop the
+    /// menu's backdrop covers the HUD; in VR the menu floats in the sky with no backdrop,
+    /// so every other HUD piece (toolbar, budget, panels, lesson banner...) is faded out
+    /// and made unclickable until the menu closes. Checked every frame because studio
+    /// pages come and go while the menu is up.</summary>
+    void HideNonMenuUI()
+    {
+        var ui = GameUI.Instance;
+        if (ui == null) return;
+        foreach (Transform child in hudRt)
+        {
+            bool keep = ui.IsMenuLayer(child);
+            var group = child.GetComponent<CanvasGroup>();
+            if (keep)
+            {
+                if (group != null && hiddenUI.TryGetValue(group, out var was)) Restore(group, was);
+                continue;
+            }
+            if (group == null) { group = child.gameObject.AddComponent<CanvasGroup>(); hiddenUI[group] = (1f, true, true); }
+            else if (!hiddenUI.ContainsKey(group)) hiddenUI[group] = (group.alpha, group.blocksRaycasts, false);
+            group.alpha = 0f;
+            group.blocksRaycasts = false;
+        }
+    }
+
+    void RestoreNonMenuUI()
+    {
+        foreach (var kv in new List<KeyValuePair<CanvasGroup, (float, bool, bool)>>(hiddenUI))
+            if (kv.Key != null) Restore(kv.Key, kv.Value);
+        hiddenUI.Clear();
+    }
+
+    void Restore(CanvasGroup group, (float alpha, bool blocks, bool added) was)
+    {
+        hiddenUI.Remove(group);
+        if (was.added) { Destroy(group); return; }
+        group.alpha = was.alpha;
+        group.blocksRaycasts = was.blocks;
+    }
+
     /// <summary>Park the player in empty space far below the scene, at 1:1 scale, with
     /// the camera's far plane just past the menu. Only the sky and the floating menu are
     /// left, however big the tabletop rig was.</summary>
@@ -566,6 +664,7 @@ public class VRModeManager : MonoBehaviour
         if (rigCC != null) rigCC.enabled = false;
         SetScale(1f);
         xrCam.farClipPlane = menuScreenDistance * 2f + 2f; // only the menu and the sky
+        Upright(); // the menu floats level, whatever tilt the tabletop view had
         rig.position = LobbyPosition;
     }
 
@@ -586,7 +685,7 @@ public class VRModeManager : MonoBehaviour
     /// around the player. It is placed while the menu settles (the headset pose may not be
     /// tracked on the very first frames) and then left completely still: moving it every
     /// frame after the head made it shake, because the head pose is refreshed again just
-    /// before rendering, after this script has run. Right stick click places it again.</summary>
+    /// before rendering, after this script has run.</summary>
     void PlaceMenuScreen()
     {
         if (Time.unscaledTime >= menuSettleUntil) return; // locked in place

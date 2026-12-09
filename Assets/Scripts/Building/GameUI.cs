@@ -49,6 +49,7 @@ public partial class GameUI : MonoBehaviour
     RectTransform viewPanelRt;
     RectTransform placePanelRt;
     RectTransform menuPanel;
+    RectTransform filePanelRt; // Save / Load / Undo / Reset / Brief / Menu row (VR: moves to the wrist)
     readonly List<GameObject> isoOnlyButtons = new List<GameObject>(); // RotL/RotR/Top: hidden in walk
     readonly List<GameObject> storyOnlyButtons = new List<GameObject>(); // Brief/Submit: hidden in free mode
     // normal = the un-selected tint: dark box for text tools, white for bare icons
@@ -188,6 +189,7 @@ public partial class GameUI : MonoBehaviour
         //最后一个参数是save/load面板高度
         //第二个Vector()：第一个负数是x轴偏移量，第二个负数是y轴偏移量
         var filePanel = MakeBar(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -70f), new Vector2(642f, 76f));
+        filePanelRt = filePanel;
         MakeIconButton(filePanel, "Save", new Vector2(-265f, 0f), new Vector2(48f, 48f), () => bm.SaveGame());
         // Load / Undo / Reset have no icon art yet: boxless text buttons keep the row uniform
         var loadBtn = MakeButton(filePanel, "Load", new Vector2(-159f, 0f), new Vector2(92f, 56f), () => bm.LoadGame());
@@ -204,7 +206,7 @@ public partial class GameUI : MonoBehaviour
         BuildMissionPanels(root);
         BuildInspectPanel(root); // View-mode piece stats
         BuildResetDialog(root); // above the HUD, below the main menu
-        BuildTutorialCard(root);
+        BuildTutorialCoach(root); // Tutorial level: one step at a time, top centre
         BuildHistoryPanel(root); // Undo history list
         BuildMainMenu(root); // draws on top of every static panel
 
@@ -229,7 +231,6 @@ public partial class GameUI : MonoBehaviour
         brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f, 1f);
         brt.anchoredPosition = new Vector2(0f, -56f);
         BuildSuppliesLabel(dyn); // building supplies, under the budget
-        BuildMilestoneHud(dyn);  // tutorial progress scoreboard
 
         var hintPanel = MakePanel(dyn, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -146f), new Vector2(700f, 48f));
@@ -525,7 +526,8 @@ public partial class GameUI : MonoBehaviour
         var bg = go.GetComponent<Image>();
         bg.sprite = PillSprite(false);
         bg.type = Image.Type.Sliced;
-        bg.color = new Color(1f, 1f, 1f, 0.16f);
+        // VR: no blurred backdrop behind the menu, so the pill needs a dark fill to read against the sky
+        bg.color = VRModeManager.Active ? VRPillFill : new Color(1f, 1f, 1f, 0.16f);
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = anchoredPos;
@@ -727,13 +729,52 @@ public partial class GameUI : MonoBehaviour
             if (historyPanel != null) historyPanel.gameObject.SetActive(false); // same corner as the history
         }
         clientBrief.SetVisible(show);
+        if (show) EnsureBriefClose();
         if (RoomOverlay.Instance != null) RoomOverlay.Instance.labelsVisible = show && mission != null && mission.HasBrief;
         if (show) OnBriefShown();
+    }
+
+    /// <summary>A "×" in the brief's top-right corner, like the Undo history's. Checked on
+    /// every show: the brief panel can rebuild itself (dropping an earlier ×), and in free
+    /// mode its "Next Client" button takes the corner, so the × sits just left of it.</summary>
+    void EnsureBriefClose()
+    {
+        if (clientBrief == null || clientBrief.Canvas == null) return;
+        var panel = clientBrief.Canvas.transform.Find("ClientBriefPanel") as RectTransform;
+        if (panel == null) return;
+        var rt = panel.Find("Btn_×") as RectTransform;
+        if (rt == null)
+        {
+            var close = MakeButton(panel, "×", Vector2.zero, new Vector2(36f, 36f), () => ShowBrief(false));
+            close.GetComponent<Image>().color = Color.clear;
+            rt = (RectTransform)close.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
+        }
+        var next = panel.Find("NextClientButton") as RectTransform;
+        bool nextShown = next != null && next.gameObject.activeSelf;
+        rt.anchoredPosition = nextShown ? new Vector2(next.anchoredPosition.x - next.sizeDelta.x - 6f, -10f) : new Vector2(-8f, -8f);
+        rt.SetAsLastSibling(); // above the panel's own text
     }
 
     // RefreshJobBrief / UpdateJobBrief / SubmitMission: see GameUI.Evaluation.cs
 
     public bool MenuOpen => menuPanel != null && menuPanel.gameObject.activeSelf;
+
+    /// <summary>VR: the HUD pieces the headset layout rearranges (see VRHandMenus).</summary>
+    internal void GetVRChrome(out RectTransform file, out RectTransform view, out RectTransform place, out RectTransform display)
+    {
+        file = filePanelRt;
+        view = viewPanelRt;
+        place = placePanelRt;
+        display = displayLauncher;
+    }
+
+    internal static readonly Color VRPillFill = new Color(0.10f, 0.12f, 0.15f, 0.88f);
+
+    /// <summary>VR: true for the canvas children that belong on the floating menu screen
+    /// (the main menu with its level select, and an open studio page). Everything else on
+    /// the HUD is hidden while a menu page is up.</summary>
+    public bool IsMenuLayer(Transform t) => t == menuPanel || (studioLayer != null && t == studioLayer);
 
     internal bool CanShowFurnitureLessons => !MenuOpen && !InteriorModalOpen && !HistoryOpen &&
         !IsToolLocked(BuildManager.Tool.Furniture) && (clientBrief == null || !clientBrief.Visible) &&
