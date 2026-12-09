@@ -52,6 +52,7 @@
     <Analyzer Include="C:\Program Files\Unity\Hub\Editor\6000.5.6f1\Editor\Data\BCLExtensions\TargetingPacks\netstandard2.1\analyzers\dotnet\roslyn4.0\cs\System.Text.Json.SourceGeneration.dll" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Assets\Scripts\Building\VRControlsCard.cs" />
     <Compile Include="Assets\Scripts\Building\FeedbackFX.cs" />
     <Compile Include="Assets\Scripts\Building\RoofPiece.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_TextEventHandler.cs" />
@@ -94,6 +95,7 @@
     <Compile Include="Assets\Scripts\Building\InteriorSamples.cs" />
     <Compile Include="Assets\Scripts\Evaluation\ClientNPC.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexZoom.cs" />
+    <Compile Include="Assets\Scripts\Evaluation\TipCallout.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_TextSelector_B.cs" />
     <Compile Include="Assets\Scripts\Evaluation\EvaluationConfig.cs" />
     <Compile Include="Assets\Scripts\Building\FurniturePiece.cs" />

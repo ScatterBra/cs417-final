@@ -591,6 +591,15 @@ public partial class GameUI : MonoBehaviour
     {
         // Batch Play Mode has no end-of-frame presentation event.
         if (Application.isBatchMode) yield break;
+        if (VRModeManager.Active)
+        {
+            // VR: the menu hangs in a dark room, so a blurred grab of the desktop mirror
+            // would just look smeared. Use a plain dark screen instead.
+            menuBackdrop.texture = null;
+            menuBackdrop.uvRect = new Rect(0f, 0f, 1f, 1f);
+            menuBackdrop.color = new Color(0.12f, 0.14f, 0.17f, 1f);
+            yield break;
+        }
         rootCanvas.enabled = false; // this frame renders scene-only
         yield return new WaitForEndOfFrame();
         int w = Mathf.Max(Screen.width, 16), h = Mathf.Max(Screen.height, 16);
