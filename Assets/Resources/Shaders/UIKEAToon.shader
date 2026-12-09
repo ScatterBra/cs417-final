@@ -19,6 +19,7 @@ Shader "UIKEA/Toon"
         _RimPower ("Rim Power", Range(1, 8)) = 4
         _OutlineColor ("Outline Color", Color) = (0.20, 0.16, 0.14, 1)
         _OutlineWidth ("Outline Width (px)", Range(0, 4)) = 1.1
+        _OutlineDepthPush ("Outline Depth Push (fraction of distance)", Range(0, 0.01)) = 0.0015
         _Smoothness ("Smoothness (unused, kept for Lit swaps)", Range(0, 1)) = 0.05
     }
 
@@ -41,6 +42,7 @@ Shader "UIKEA/Toon"
             float _RimPower;
             float4 _OutlineColor;
             float _OutlineWidth;
+            float _OutlineDepthPush;
             float _Smoothness;
         CBUFFER_END
         ENDHLSL
@@ -56,6 +58,7 @@ Shader "UIKEA/Toon"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
+            #pragma multi_compile_instancing // VR single-pass instanced: one draw, both eyes
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
@@ -67,6 +70,7 @@ Shader "UIKEA/Toon"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -76,11 +80,14 @@ Shader "UIKEA/Toon"
                 float3 normalWS : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
                 float fogFactor : TEXCOORD3;
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             Varyings vert(Attributes i)
             {
                 Varyings o;
+                UNITY_SETUP_INSTANCE_ID(i);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
@@ -103,6 +110,7 @@ Shader "UIKEA/Toon"
 
             half4 frag(Varyings i) : SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv) * _BaseColor;
                 float3 n = normalize(i.normalWS);
 
@@ -136,23 +144,34 @@ Shader "UIKEA/Toon"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fog
+            #pragma multi_compile_instancing
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float fogFactor : TEXCOORD0;
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             Varyings vert(Attributes i)
             {
                 Varyings o;
-                float4 cs = TransformObjectToHClip(i.positionOS.xyz);
+                UNITY_SETUP_INSTANCE_ID(i);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                // Push the hull a little away from the camera (a fraction of its distance,
+                // so the same on screen near and far). Without it, back faces lying on or
+                // just inside a visible face (wall joints, a door in its frame, arch slices)
+                // fight that face for the pixel and speckle it with outline colour.
+                float3 posVS = TransformWorldToView(TransformObjectToWorld(i.positionOS.xyz));
+                posVS.z *= 1.0 + _OutlineDepthPush; // view space looks down -z: further away
+                float4 cs = TransformWViewToHClip(posVS);
                 float3 nWS = TransformObjectToWorldNormal(i.normalOS);
                 float2 nCS = mul((float3x3)GetWorldToHClipMatrix(), nWS).xy;
                 float len = max(length(nCS), 1e-5);
@@ -166,6 +185,7 @@ Shader "UIKEA/Toon"
 
             half4 frag(Varyings i) : SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 return half4(MixFog(_OutlineColor.rgb, i.fogFactor), 1.0);
             }
             ENDHLSL

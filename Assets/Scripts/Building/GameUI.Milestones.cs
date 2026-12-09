@@ -8,8 +8,6 @@ using UnityEngine.UI;
 /// <summary>
 /// Meta-loop extras for the structure HUD:
 /// <list type="bullet">
-/// <item><b>Progress scoreboard</b>: in the Tutorial level a line under the budget
-/// counts the unlocks cleared and still to go.</item>
 /// <item><b>Ambient alerts</b>: the budget running low, a building supply running
 /// low, and every brief requirement being met each pulse their HUD element, chime
 /// and show a toast once, when the state flips (not on load / reset).</item>
@@ -21,9 +19,6 @@ using UnityEngine.UI;
 /// </summary>
 public partial class GameUI
 {
-    // ---- progress scoreboard ----------------------------------------------------------
-    TMP_Text scoreboardText;
-
     // ---- ambient alerts -----------------------------------------------------------------
     Button briefIconBtn;
     float milestoneCheckAt;
@@ -55,19 +50,8 @@ public partial class GameUI
     RoofFixturePiece secretChimney;
     int secretTapCount;
 
-    void BuildMilestoneHud(Transform dyn)
-    {
-        scoreboardText = MakeLabel(dyn, "", 20, Vector2.zero, new Vector2(500f, 28f));
-        scoreboardText.raycastTarget = false;
-        scoreboardText.color = new Color(1f, 1f, 1f, 0.8f);
-        var rt = (RectTransform)scoreboardText.transform;
-        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
-        rt.anchoredPosition = new Vector2(0f, -90f); // just under the budget line
-    }
-
     void UpdateMilestones()
     {
-        UpdateScoreboard();
         AnimateHudPulses();
         AnimateTrophies();
         if (bm == null || bm.grid == null) return;
@@ -81,20 +65,6 @@ public partial class GameUI
         milestoneCheckAt = Time.unscaledTime + 0.6f;
         CheckAmbientAlerts();
         CheckAchievements();
-    }
-
-    // ---- progress scoreboard ----------------------------------------------------------
-
-    void UpdateScoreboard()
-    {
-        if (scoreboardText == null) return;
-        bool show = InTutorialLevel && bm != null && bm.SessionStarted
-                    && !(menuPanel != null && menuPanel.gameObject.activeSelf);
-        if (!show) { scoreboardText.text = ""; return; }
-        int done = Mathf.Clamp(TutorialStage, 0, StageDone);
-        scoreboardText.text = done >= StageDone
-            ? "Tutorial: all " + StageDone + " unlocks cleared"
-            : "Tutorial unlocks: " + done + " / " + StageDone + " cleared, " + (StageDone - done) + " to go";
     }
 
     // ---- ambient alerts ---------------------------------------------------------------
@@ -146,7 +116,8 @@ public partial class GameUI
         if (met && !wasBriefMet && !silent)
             Alert(briefIconBtn != null ? (RectTransform)briefIconBtn.transform : null,
                   clientBrief != null && clientBrief.Visible ? "Every item on the brief is met. Submit when you are ready."
-                                                             : "Every item on the brief is met. Open Brief to submit.", 1.3f);
+                  : VRModeManager.Active ? "Every item on the brief is met. Click the LEFT stick to open it and submit."
+                                         : "Every item on the brief is met. Open Brief to submit.", 1.3f);
         wasBriefMet = met;
     }
 

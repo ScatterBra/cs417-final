@@ -56,7 +56,9 @@ public partial class GameUI
         bg.sprite = PillSprite(false);
         bg.type = Image.Type.Sliced;
         bg.pixelsPerUnitMultiplier = 2.2f; // soft corners, not a capsule
-        bg.color = def.tutorial ? new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.22f) : new Color(1f, 1f, 1f, 0.16f);
+        bg.color = VRModeManager.Active
+            ? (def.tutorial ? Color.Lerp(VRPillFill, AccentColor, 0.35f) : VRPillFill) // VR: dark so it reads against the sky
+            : def.tutorial ? new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.22f) : new Color(1f, 1f, 1f, 0.16f);
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = pos;
@@ -154,7 +156,7 @@ public partial class GameUI
         var def = MissionManager.Levels[index];
         if (def.tutorial && bm != null && !bm.LastSessionRestored) ResetTutorialProgress(); // fresh tutorial
         ShowToast(def.tutorial
-            ? "Tutorial: start by laying a floor"
+            ? "Tutorial: follow the steps at the top"
             : "Level " + index + ": " + def.name + ". Tap Brief to see the client's needs");
     }
 

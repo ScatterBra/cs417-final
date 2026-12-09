@@ -2391,6 +2391,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RoofPiece
   level: 2
+  shape: 0
 --- !u!1 &210242268
 GameObject:
   m_ObjectHideFlags: 0
@@ -4683,6 +4684,7 @@ GameObject:
   m_Component:
   - component: {fileID: 394189610}
   - component: {fileID: 394189611}
+  - component: {fileID: 394189612}
   m_Layer: 0
   m_Name: Furn_Wardrobe
   m_TagString: Untagged
@@ -4723,6 +4725,19 @@ MonoBehaviour:
   sz: 20
   rot: 1
   level: 0
+  finish: 0
+--- !u!114 &394189612
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 394189609}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 258c27b06c0548b18f046c09ba568745, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureComfort
 --- !u!1 &407638584
 GameObject:
   m_ObjectHideFlags: 0
@@ -5461,63 +5476,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 468098038}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
---- !u!1001 &474687617
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: -11.07
-      objectReference: {fileID: 0}
-    - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0.54
-      objectReference: {fileID: 0}
-    - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: -0.7826
-      objectReference: {fileID: 0}
-    - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 53480113581607790, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3235285218431789998, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
-      propertyPath: m_Name
-      value: test_1
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 0bbf71e53a1305042b150ef454170f88, type: 3}
 --- !u!1 &486625083
 GameObject:
   m_ObjectHideFlags: 0
@@ -7350,6 +7308,7 @@ GameObject:
   m_Component:
   - component: {fileID: 632166594}
   - component: {fileID: 632166595}
+  - component: {fileID: 632166596}
   m_Layer: 0
   m_Name: Furn_Sofa
   m_TagString: Untagged
@@ -7390,6 +7349,19 @@ MonoBehaviour:
   sz: 16
   rot: 0
   level: 0
+  finish: 0
+--- !u!114 &632166596
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 632166593}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 258c27b06c0548b18f046c09ba568745, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureComfort
 --- !u!1 &634520165
 GameObject:
   m_ObjectHideFlags: 0
@@ -14145,6 +14117,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1194321109}
   - component: {fileID: 1194321110}
+  - component: {fileID: 1194321111}
   m_Layer: 0
   m_Name: Furn_Chair
   m_TagString: Untagged
@@ -14185,6 +14158,19 @@ MonoBehaviour:
   sz: 26
   rot: 2
   level: 0
+  finish: 0
+--- !u!114 &1194321111
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1194321108}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 258c27b06c0548b18f046c09ba568745, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureComfort
 --- !u!1001 &1198249389
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -18398,6 +18384,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1578142832}
   - component: {fileID: 1578142833}
+  - component: {fileID: 1578142834}
   m_Layer: 0
   m_Name: Furn_Bed
   m_TagString: Untagged
@@ -18438,6 +18425,19 @@ MonoBehaviour:
   sz: 30
   rot: 2
   level: 0
+  finish: 0
+--- !u!114 &1578142834
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1578142831}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 258c27b06c0548b18f046c09ba568745, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureComfort
 --- !u!1 &1579452913
 GameObject:
   m_ObjectHideFlags: 0
@@ -19129,6 +19129,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1634133003}
   - component: {fileID: 1634133004}
+  - component: {fileID: 1634133005}
   m_Layer: 0
   m_Name: Furn_Table
   m_TagString: Untagged
@@ -19169,6 +19170,19 @@ MonoBehaviour:
   sz: 22
   rot: 0
   level: 0
+  finish: 0
+--- !u!114 &1634133005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1634133002}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 258c27b06c0548b18f046c09ba568745, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureComfort
 --- !u!1 &1637674000
 GameObject:
   m_ObjectHideFlags: 0
@@ -20567,6 +20581,41 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3bcf478c12b984ba6a4729019ad47955, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GridSystem
+  halfWallHeight: 1.1
+  railingHeight: 1
+  fenceHeight: 1.2
+  lowWallHeight: 0.6
+  shojiPrice: 900
+  halfWallPrice: 300
+  railingPrice: 250
+  fencePrice: 150
+  lowWallPrice: 200
+  fenceGatePrice: 300
+  archedDoorPrice: 1000
+  tokonomaPrice: 1200
+  engawaHeight: 0.4
+  splitLevelRise: 0.45
+  engawaPrice: 250
+  splitLevelPrice: 300
+  skylightPrice: 700
+  chimneyPrice: 900
+  chimneyRise: 1.3
+  flatRoofThickness: 0.18
+  parapetHeight: 0.32
+  pillarWidth: 0.2
+  balconyThickness: 0.14
+  pillarPrice: 400
+  balconyPrice: 350
+  toonShading: 1
+  toonBands: 3
+  toonBandSoftness: 0.08
+  toonShadowTint: {r: 0.62, g: 0.66, b: 0.82, a: 1}
+  toonAmbient: 0.35
+  toonRimColor: {r: 1, g: 0.95, b: 0.85, a: 1}
+  toonRimStrength: 0.18
+  toonRimPower: 4
+  toonOutlineColor: {r: 0.2, g: 0.16, b: 0.14, a: 1}
+  toonOutlineWidth: 1.1
   width: 20
   height: 15
   cellSize: 1
@@ -23217,63 +23266,6 @@ MonoBehaviour:
   z: 8
   level: 1
   styleName: Wood
---- !u!1001 &2002954872
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 100000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_Name
-      value: BrownSofa
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 6.2
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0.12
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 8.7
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 400000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 1edc3fcf8d184ee6ae94d46e4dfcd14f, type: 3}
 --- !u!1 &2008504566
 GameObject:
   m_ObjectHideFlags: 0
@@ -24928,8 +24920,6 @@ SceneRoots:
   - {fileID: 1749347856}
   - {fileID: 1081599909}
   - {fileID: 495849121}
-  - {fileID: 474687617}
   - {fileID: 1387606126}
   - {fileID: 1198249389}
   - {fileID: 1313556953}
-  - {fileID: 2002954872}

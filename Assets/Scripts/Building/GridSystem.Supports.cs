@@ -232,7 +232,7 @@ public partial class GridSystem
         float w = pillarWidth, H = wallHeight;
         SupportPart(t, "Shaft", new Vector3(0f, H * 0.5f, 0f), new Vector3(w, H, w), m, true);
         SupportPart(t, "Base", new Vector3(0f, 0.05f, 0f), new Vector3(w * 1.4f, 0.1f, w * 1.4f), frameMaterial, false);
-        SupportPart(t, "Cap", new Vector3(0f, H - 0.04f, 0f), new Vector3(w * 1.3f, 0.08f, w * 1.3f), frameMaterial, false);
+        SupportPart(t, "Cap", new Vector3(0f, H - 0.032f, 0f), new Vector3(w * 1.3f, 0.08f, w * 1.3f), frameMaterial, false); // top 8 mm above the wall tops beside it
     }
 
     /// <summary>Pivot at the slab centre; plank seams run along X.</summary>

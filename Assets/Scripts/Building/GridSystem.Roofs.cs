@@ -40,7 +40,10 @@ public partial class GridSystem
             p.name = "Parapet";
             p.transform.SetParent(parent, false);
             p.transform.localPosition = center;
-            p.transform.localScale = size;
+            // 1 cm thicker than the wall under it, whose top sits a few mm proud
+            // (GridSystem.WallDepth): their side faces must not share a plane
+            p.transform.localScale = size.x < size.z ? new Vector3(size.x + 0.01f, size.y, size.z)
+                                                     : new Vector3(size.x, size.y, size.z + 0.01f);
             p.GetComponent<MeshRenderer>().sharedMaterial = wallMaterial;
         }
         foreach (var c in cells)
