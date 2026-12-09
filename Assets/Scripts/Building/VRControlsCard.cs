@@ -26,6 +26,9 @@ public class VRControlsCard : MonoBehaviour
     CanvasGroup group;
     TMP_Text body;
     bool? shownTabletop;
+
+    /// <summary>True while the player holds the card up to read it (controller lessons).</summary>
+    public static bool BeingRead { get; private set; }
     float introUntil;
 
     public static VRControlsCard Create(Transform leftHand, Camera headCam, Transform rig, Func<bool> isTabletop)
@@ -109,6 +112,7 @@ public class VRControlsCard : MonoBehaviour
         bool intro = Time.unscaledTime < introUntil;
         float target = reading || intro ? 1f : 0f;
         group.alpha = Mathf.MoveTowards(group.alpha, target, Time.unscaledDeltaTime * 5f);
+        BeingRead = reading;
         if (reading) introUntil = 0f; // they found it: no need to keep the intro up
     }
 

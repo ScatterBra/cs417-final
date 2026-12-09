@@ -87,6 +87,7 @@
     <Compile Include="Assets\Scripts\ClientBrief\ClientBriefPanel.cs" />
     <Compile Include="Assets\Scripts\Environment\CityBackdrop.cs" />
     <Compile Include="Assets\Scripts\Building\FinishInspectionTool.cs" />
+    <Compile Include="Assets\Scripts\Building\VRControllerLessons.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexJitter.cs" />
     <Compile Include="Assets\Scripts\Building\GameUI.Tutorial.cs" />
     <Compile Include="Assets\Scripts\Building\GameUI.Studio.cs" />

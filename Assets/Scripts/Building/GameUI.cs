@@ -593,11 +593,12 @@ public partial class GameUI : MonoBehaviour
         if (Application.isBatchMode) yield break;
         if (VRModeManager.Active)
         {
-            // VR: the menu hangs in a dark room, so a blurred grab of the desktop mirror
-            // would just look smeared. Use a plain dark screen instead.
+            // VR: the menu floats in the open sky, so no backdrop at all (a blurred grab of
+            // the desktop mirror would just look smeared). The level-select veil goes too;
+            // both keep blocking clicks.
             menuBackdrop.texture = null;
-            menuBackdrop.uvRect = new Rect(0f, 0f, 1f, 1f);
-            menuBackdrop.color = new Color(0.12f, 0.14f, 0.17f, 1f);
+            menuBackdrop.color = Color.clear;
+            if (levelSelect != null) levelSelect.GetComponent<Image>().color = Color.clear;
             yield break;
         }
         rootCanvas.enabled = false; // this frame renders scene-only

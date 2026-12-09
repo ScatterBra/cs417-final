@@ -7,6 +7,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Interactors.Casters;
+using UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 using UnityEngine.XR.Management;
 
@@ -29,6 +30,13 @@ using UnityEngine.XR.Management;
 /// </summary>
 public class VRModeManager : MonoBehaviour
 {
+    /// <summary>Controller actions the player performed, for the controller lessons
+    /// (<see cref="VRControllerLessons"/>). The float is an amount where it matters:
+    /// seconds of panning, degrees of orbit, zoom (log of the scale change).</summary>
+    public enum ControllerAction { PressUI, Pan, Orbit, Zoom, Recenter, LevelUp, LevelDown, WalkToggle }
+    public event System.Action<ControllerAction, float> Performed;
+    void Raise(ControllerAction a, float amount = 1f) => Performed?.Invoke(a, amount);
+
     public static VRModeManager Instance { get; private set; }
     public static bool Active => Instance != null && Instance.isActiveAndEnabled;
 
@@ -55,13 +63,16 @@ public class VRModeManager : MonoBehaviour
     [Tooltip("Home, level select and studio pages hang on a fixed screen in a dark room; the 3D model is hidden.")]
     public float menuScreenDistance = 1.8f;
     public float menuScreenWidth = 2.6f;
-    public float menuRoomRadius = 4f;
-    public Color menuRoomColor = new Color(0.07f, 0.08f, 0.10f, 1f);
-    public Color menuFloorColor = new Color(0.13f, 0.15f, 0.18f, 1f);
+
+    [Header("Controller ray")]
+    [Tooltip("Ray thickness compared with the XRI default.")]
+    public float rayWidthBoost = 2.5f;
 
     [Header("Turning")]
     [Tooltip("Tabletop orbit speed, degrees per second at full stick.")]
-    public float orbitSpeed = 90f;
+    public float orbitSpeed = 45f;
+    [Tooltip("Walk-mode smooth turn speed, degrees per second at full stick.")]
+    public float walkTurnSpeed = 45f;
 
     [Header("Build-mode range (tabletop)")]
     [Tooltip("How far past the edge of the plot the model centre can be panned, in grid cells.")]
@@ -89,17 +100,19 @@ public class VRModeManager : MonoBehaviour
     float pivotLevelY;
 
     // menu pages hide the world behind an opaque dark room around the head
-    GameObject menuRoom;
     RectTransform hudRt;
-    bool menuPageShown, menuTurning;
+    bool menuPageShown;
+    float nextDimScan;
+    readonly List<UnityEngine.UI.Image> dimScan = new();
     // menu lobby: while a menu page is open the player is parked far from the scene
-    static readonly Vector3 LobbyPosition = new Vector3(0f, -20000f, 0f);
+    // Far enough that the 10 m camera range never reaches the scene, close enough to the
+    // origin that float precision stays sub-millimetre (at -20000 it was ~2 mm, which
+    // made everything in the lobby shimmer).
+    static readonly Vector3 LobbyPosition = new Vector3(0f, -1000f, 0f);
     bool inLobby, savedLocomotion, savedCC;
     Vector3 savedRigPos;
     Quaternion savedRigRot;
-    CameraClearFlags savedClear;
-    Color savedBackground;
-    float menuYaw, menuSettleUntil;
+    float menuSettleUntil;
     Vector2 plotMin, plotMax; // world XZ of the plot, for the build-mode range
 
     InputAction trigger, grip, leftStick, rightStick, rightStickClick, catalogToggle, btnA, btnB, btnX, btnY, menu;
@@ -150,12 +163,15 @@ public class VRModeManager : MonoBehaviour
 
         foreach (var c in o.GetComponentsInChildren<CurveInteractionCaster>(true))
             casters.Add((c, c.castDistance));
+        SetupRayVisuals(o);
 
         CreateActions();
 
         // walk mode: smooth (continuous) turning instead of the starter rig's snap turn
         foreach (var m in o.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets.ControllerInputActionManager>(true))
             m.smoothTurnEnabled = true;
+        foreach (var turn in o.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning.ContinuousTurnProvider>(true))
+            turn.turnSpeed = walkTurnSpeed;
     }
 
     void CreateActions()
@@ -202,6 +218,7 @@ public class VRModeManager : MonoBehaviour
         scale = startScale;
         BeginTabletop();
         StartCoroutine(SetupWorldSpaceUI());
+        gameObject.AddComponent<VRControllerLessons>().Init(this, bm);
         VRControlsCard.Create(FindChildRecursive(rig, "Left Controller"), xrCam, rig, () => tabletop);
     }
 
@@ -262,6 +279,36 @@ public class VRModeManager : MonoBehaviour
         xrCam.farClipPlane = camFar * Mathf.Max(1f, s);
         foreach (var (caster, baseDistance) in casters)
             if (caster != null) caster.castDistance = baseDistance * s;
+        // line widths are in world units: without this the ray gets s times thinner
+        foreach (var (props, start, end) in rayWidths)
+        {
+            props.startWidth = start * s;
+            props.endWidth = end * s;
+        }
+        foreach (var (curve, resting) in rayLengths)
+            if (curve != null) curve.restingVisualLineLength = resting * s;
+    }
+
+    // ---------------------------------------------------------------- controller ray
+
+    readonly List<(LineProperties props, float start, float end)> rayWidths = new();
+    readonly List<(CurveVisualController curve, float resting)> rayLengths = new();
+
+    /// <summary>Thicker controller rays, kept the same size for the player at any rig
+    /// scale (see SetScale). Colours stay the XRI defaults.</summary>
+    void SetupRayVisuals(XROrigin o)
+    {
+        foreach (var curve in o.GetComponentsInChildren<CurveVisualController>(true))
+        {
+            foreach (var p in new[] { curve.noValidHitProperties, curve.hoverHitProperties, curve.uiHitProperties,
+                                      curve.selectHitProperties, curve.uiPressHitProperties })
+            {
+                if (p == null) continue;
+                p.adjustWidth = true;
+                rayWidths.Add((p, Mathf.Max(p.startWidth, 0.004f) * rayWidthBoost, Mathf.Max(p.endWidth, 0.003f) * rayWidthBoost));
+            }
+            rayLengths.Add((curve, curve.restingVisualLineLength));
+        }
     }
 
     void SyncPivotToLevel()
@@ -280,9 +327,14 @@ public class VRModeManager : MonoBehaviour
     void Update()
     {
         if (inLobby) return; // menu pages: the rig is parked in the lobby, sticks do nothing
+        if (trigger.WasPressedThisFrame() && rightRay != null && rightRay.TryGetCurrentUIRaycastResult(out _))
+            Raise(ControllerAction.PressUI);
         if (GameUI.InteriorModalOpen) return;
         if (menu.WasPressedThisFrame() && walk != null && (bm == null || bm.SessionStarted))
+        {
             walk.Toggle(); // WalkController calls back into BeginWalk / BeginTabletop
+            Raise(ControllerAction.WalkToggle);
+        }
 
         if (bm != null && bm.SessionStarted)
         {
@@ -299,12 +351,12 @@ public class VRModeManager : MonoBehaviour
 
         if (bm != null && bm.SessionStarted)
         {
-            if (btnX.WasPressedThisFrame()) bm.StepLevel(-1);
-            if (btnY.WasPressedThisFrame()) bm.StepLevel(1);
+            if (btnX.WasPressedThisFrame()) { bm.StepLevel(-1); Raise(ControllerAction.LevelDown); }
+            if (btnY.WasPressedThisFrame()) { bm.StepLevel(1); Raise(ControllerAction.LevelUp); }
         }
         SyncPivotToLevel();
 
-        if (rightStickClick.WasPressedThisFrame()) Recenter();
+        if (rightStickClick.WasPressedThisFrame()) { Recenter(); Raise(ControllerAction.Recenter); }
 
         // Right stick left/right: smooth orbit around the model centre.
         Vector2 rs = rightStick.ReadValue<Vector2>();
@@ -312,6 +364,7 @@ public class VRModeManager : MonoBehaviour
         {
             float k = (Mathf.Abs(rs.x) - stickDeadzone) / (1f - stickDeadzone); // ease in from the deadzone
             rig.RotateAround(pivot, Vector3.up, -Mathf.Sign(rs.x) * k * orbitSpeed * dt);
+            Raise(ControllerAction.Orbit, k * orbitSpeed * dt);
         }
 
         // Right stick ↑/↓: zoom = rescale the rig around the model centre.
@@ -324,6 +377,7 @@ public class VRModeManager : MonoBehaviour
                 rig.position = pivot + (rig.position - pivot) * k;
                 scale = newScale;
                 SetScale(scale);
+                Raise(ControllerAction.Zoom, Mathf.Abs(Mathf.Log(k)));
             }
         }
 
@@ -338,6 +392,7 @@ public class VRModeManager : MonoBehaviour
             delta = next - pivot;
             rig.position += delta;
             pivot += delta;
+            Raise(ControllerAction.Pan, dt);
         }
         KeepHeadInRange();
     }
@@ -423,8 +478,6 @@ public class VRModeManager : MonoBehaviour
                 if (panel.GetComponent<TrackedDeviceGraphicRaycaster>() == null)
                     panel.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
             }
-
-            BuildMenuRoom();
         }
 
         var es = EventSystem.current;
@@ -441,50 +494,20 @@ public class VRModeManager : MonoBehaviour
     /// <summary>The menu room: a dark inside-out sphere with a floor disc, so the home
     /// screen, level select and studio pages feel like a quiet room with one big screen
     /// instead of a panel floating over the plot. Hidden during play.</summary>
-    void BuildMenuRoom()
-    {
-        menuRoom = new GameObject("VR Menu Room");
-        menuRoom.transform.SetParent(rig, false); // rig space = player metres at any scale
-
-        var dome = Shape(PrimitiveType.Sphere, menuRoomColor, true);
-        dome.SetParent(menuRoom.transform, false);
-        dome.localScale = Vector3.one * (menuRoomRadius * 2f);
-
-        var floor = Shape(PrimitiveType.Cylinder, menuFloorColor, false);
-        floor.SetParent(menuRoom.transform, false);
-        floor.localScale = new Vector3(menuRoomRadius * 1.9f, 0.005f, menuRoomRadius * 1.9f);
-        menuRoom.SetActive(false);
-    }
-
-    static Transform Shape(PrimitiveType type, Color color, bool inside)
-    {
-        var go = GameObject.CreatePrimitive(type);
-        Destroy(go.GetComponent<Collider>()); // never catches the controller ray or the walker
-        var mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-        mat.SetColor("_BaseColor", color);
-        if (inside) mat.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Front);
-        var mr = go.GetComponent<MeshRenderer>();
-        mr.sharedMaterial = mat;
-        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        mr.receiveShadows = false;
-        return go.transform;
-    }
-
     void LateUpdate()
     {
-        if (menuRoom == null || hudRt == null) return;
+        if (hudRt == null) return;
         var ui = GameUI.Instance;
         bool menuPage = ui != null && (ui.MenuOpen || GameUI.StudioOpen);
         if (menuPage != menuPageShown)
         {
             menuPageShown = menuPage;
-            menuRoom.SetActive(menuPage);
             if (menuPage)
             {
                 EnterLobby();
                 hudRt.SetParent(rig, false);
                 hudRt.localScale = Vector3.one * (menuScreenWidth / 1600f);
-                menuSettleUntil = Time.unscaledTime + 1.5f; // snap while tracking wakes up
+                menuSettleUntil = Time.unscaledTime + 0.6f; // place it while tracking wakes up
             }
             else
             {
@@ -499,11 +522,38 @@ public class VRModeManager : MonoBehaviour
         if (menuPage && rightStickClick.WasPressedThisFrame())
             menuSettleUntil = Time.unscaledTime + 0.1f; // right stick click: bring the menu back in front
         if (menuPage) PlaceMenuScreen();
+        else if (Time.unscaledTime >= nextDimScan)
+        {
+            nextDimScan = Time.unscaledTime + 0.25f;
+            ClearScreenDims();
+        }
     }
 
-    /// <summary>Park the player in an empty lobby far below the scene, at 1:1 scale, with
-    /// the camera's far plane just past the room. Nothing of the plot, the city or the
-    /// sky can show through, however big the tabletop rig was.</summary>
+    /// <summary>Desktop popups (tutorial card, reset dialog, client report...) sit on a
+    /// full-screen dark veil. In the headset the HUD covers only part of the view, so
+    /// that veil shows up as a dark box with hard edges. Make such veils invisible;
+    /// they keep blocking clicks, so the popup still works the same way. Popups are
+    /// created on the fly, hence the light periodic scan.</summary>
+    void ClearScreenDims()
+    {
+        hudRt.GetComponentsInChildren(true, dimScan);
+        foreach (var img in dimScan)
+        {
+            if (img.sprite != null || img.color.a <= 0f || img.color.a > 0.9f) continue;
+            var c = img.color;
+            if (Mathf.Max(c.r, c.g, c.b) > 0.25f) continue; // only dark veils, not panels
+            var r = img.rectTransform;
+            if (r.anchorMin != Vector2.zero || r.anchorMax != Vector2.one
+                || r.offsetMin != Vector2.zero || r.offsetMax != Vector2.zero) continue; // full-screen only
+            c.a = 0f;
+            img.color = c;
+        }
+        dimScan.Clear();
+    }
+
+    /// <summary>Park the player in empty space far below the scene, at 1:1 scale, with
+    /// the camera's far plane just past the menu. Only the sky and the floating menu are
+    /// left, however big the tabletop rig was.</summary>
     void EnterLobby()
     {
         if (inLobby) return;
@@ -515,11 +565,7 @@ public class VRModeManager : MonoBehaviour
         if (locomotion != null) locomotion.SetActive(false); // no gravity / moving in the lobby
         if (rigCC != null) rigCC.enabled = false;
         SetScale(1f);
-        xrCam.farClipPlane = menuRoomRadius * 2f + 2f;
-        savedClear = xrCam.clearFlags;
-        savedBackground = xrCam.backgroundColor;
-        xrCam.clearFlags = CameraClearFlags.SolidColor; // plain room colour even past the dome
-        xrCam.backgroundColor = menuRoomColor;
+        xrCam.farClipPlane = menuScreenDistance * 2f + 2f; // only the menu and the sky
         rig.position = LobbyPosition;
     }
 
@@ -530,48 +576,29 @@ public class VRModeManager : MonoBehaviour
         if (!inLobby) return;
         inLobby = false;
         rig.SetPositionAndRotation(savedRigPos, savedRigRot);
-        xrCam.clearFlags = savedClear;
-        xrCam.backgroundColor = savedBackground;
         if (rigCC != null) rigCC.enabled = savedCC;
         if (locomotion != null) locomotion.SetActive(savedLocomotion);
         if (tabletop) Recenter(); // also restores the tabletop scale and clip planes
         else SetScale(1f);
     }
 
-    /// <summary>The menu screen hangs straight ahead at eye height, inside a room centred
-    /// on the player. It holds still while you look around it (steady to read and to
-    /// aim the ray at), and swings round only when you turn well away. During the first
-    /// moments after it opens it snaps to the head, because the headset pose may not be
-    /// tracked yet on the very first frames.</summary>
+    /// <summary>The menu screen hangs straight ahead at eye height, inside a round room
+    /// around the player. It is placed while the menu settles (the headset pose may not be
+    /// tracked on the very first frames) and then left completely still: moving it every
+    /// frame after the head made it shake, because the head pose is refreshed again just
+    /// before rendering, after this script has run. Right stick click places it again.</summary>
     void PlaceMenuScreen()
     {
+        if (Time.unscaledTime >= menuSettleUntil) return; // locked in place
+
         Vector3 headLocal = rig.InverseTransformPoint(xrCam.transform.position);
         if (headLocal.y < 0.6f) headLocal.y = 1.5f; // pose not tracked yet: assume standing eye height
         Vector3 fwd = rig.InverseTransformDirection(xrCam.transform.forward);
         fwd.y = 0f;
         if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
-        float headYaw = Quaternion.LookRotation(fwd.normalized).eulerAngles.y;
+        Quaternion yaw = Quaternion.LookRotation(fwd.normalized, Vector3.up);
 
-        // the room always surrounds the player (it is plain, so following is invisible)
-        menuRoom.transform.localPosition = new Vector3(headLocal.x, 0f, headLocal.z);
-        menuRoom.transform.GetChild(0).localPosition = Vector3.up * headLocal.y;
-
-        bool settling = Time.unscaledTime < menuSettleUntil;
-        float delta = Mathf.Abs(Mathf.DeltaAngle(menuYaw, headYaw));
-        if (settling) { menuYaw = headYaw; menuTurning = false; }
-        else
-        {
-            if (delta > 45f) menuTurning = true;
-            if (menuTurning)
-            {
-                menuYaw = Mathf.LerpAngle(menuYaw, headYaw, 1f - Mathf.Exp(-5f * Time.unscaledDeltaTime));
-                if (delta < 2f) menuTurning = false;
-            }
-        }
-        Quaternion yaw = Quaternion.Euler(0f, menuYaw, 0f);
-        Vector3 target = headLocal + yaw * Vector3.forward * menuScreenDistance;
-        hudRt.localPosition = settling ? target
-            : Vector3.Lerp(hudRt.localPosition, target, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
+        hudRt.localPosition = headLocal + yaw * Vector3.forward * menuScreenDistance;
         hudRt.localRotation = yaw;
     }
 

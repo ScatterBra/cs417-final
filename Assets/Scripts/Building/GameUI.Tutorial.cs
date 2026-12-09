@@ -60,6 +60,7 @@ public partial class GameUI
         TutorialStage = 0;
         foreach (var key in PopupKeys)
             PlayerPrefs.DeleteKey(SeenPrefix + key);
+        PlayerPrefs.DeleteKey(VRControllerLessons.StepPref); // headset: controller lessons start over too
         PlayerPrefs.Save();
         lastToolSeen = (BuildManager.Tool)(-1);
         flashTool = null;
@@ -161,7 +162,44 @@ public partial class GameUI
         }
     }
 
-    static (string title, string body) PopupText(string key)
+    static (string title, string body) PopupText(string key) =>
+        VRModeManager.Active ? VRPopupText(key) : DesktopPopupText(key);
+
+    /// <summary>The same cards in headset words: trigger instead of tap, buttons instead
+    /// of on-screen icons.</summary>
+    static (string title, string body) VRPopupText(string key)
+    {
+        switch (key)
+        {
+            case "Floor": return ("Floors come first",
+                "Aim at the grid, hold the trigger and drag to lay a rectangle of tiles. Every wall needs a floor next to it.\n"
+                + "Point at a style above the toolbar to choose the material, or to repaint tiles you already laid.");
+            case "Wall": return ("Building walls",
+                "Aim at a cell edge beside a floor tile and pull the trigger to raise a wall. Close a ring of walls to make a room.\n"
+                + "The row above the toolbar also has half-walls, railings and fences.");
+            case "Door": return ("Doors and windows",
+                "Aim at a wall you have built and pull the trigger to cut a door or window; do it again to fill it back in.\n"
+                + "Shoji are sliding paper doors. Every house needs at least one door.");
+            case "Stair": return ("Stairs",
+                "Pull the trigger on two cells to park a staircase. Press A to turn it, B to confirm, grip to cancel.\n"
+                + "Stairs let you lay floors on the level above (press Y to go up).");
+            case "Roof": return ("Roofs",
+                "A roof sits on a closed ring of walls. Press Y to go one level up, choose Hip, Flat or Gable, "
+                + "and pull the trigger anywhere. Do it again with another shape to swap it.");
+            case "Pillar": return ("Pillars",
+                "Aim at a grid point next to a floor tile and pull the trigger to stand a pillar there.\n"
+                + "Pillars carry balconies: a balcony needs a pillar under one of its corners.");
+            case "Balcony": return ("Balconies and verandas",
+                "On an upper floor (Y), aim at a cell outside the walls above a pillar and pull the trigger.\n"
+                + "The row above the toolbar also has the engawa veranda and the split-level floor.");
+            case "Erase": return ("Erasing",
+                "Aim at any piece and pull the trigger to remove it and get its money and supplies back.\n"
+                + "Made a mistake? Undo in the top-left can roll back several steps at once.");
+        }
+        return DesktopPopupText(key);
+    }
+
+    static (string title, string body) DesktopPopupText(string key)
     {
         switch (key)
         {
