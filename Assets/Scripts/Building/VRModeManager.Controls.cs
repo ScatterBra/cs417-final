@@ -23,7 +23,9 @@ public partial class VRModeManager
     ClientBriefPanel brief;
     bool briefWasVisible, kitWasOpen, panelBeforeKit;
     readonly List<TrackedDeviceGraphicRaycaster> stowedRaycasters = new();
-    readonly List<(CurveVisualController visual, float maxLength, float restLength)> rayVisuals = new();
+    NearFarInteractor[] uiPointers;
+    QuestUIHover[] hoverFrames;
+    readonly List<(NearFarInteractor ray, CurveVisualController visual, float maxLength, float restLength)> rayVisuals = new();
 
     public bool ControlPanelVisible => controlGroup != null && controlGroup.blocksRaycasts;
     bool PanelRequired => GameUI.InteriorPanelOpen || ClientBriefPanel.ModalOpen ||
@@ -53,14 +55,20 @@ public partial class VRModeManager
     {
         foreach (var ray in origin.GetComponentsInChildren<NearFarInteractor>(true))
             foreach (var visual in ray.GetComponentsInChildren<CurveVisualController>(true))
-                rayVisuals.Add((visual, visual.maxVisualCurveDistance, visual.restingVisualLineLength));
+                rayVisuals.Add((ray, visual, visual.maxVisualCurveDistance, visual.restingVisualLineLength));
     }
 
     void UpdateRayVisualScale(float rigScale)
     {
-        foreach (var (visual, maxLength, restLength) in rayVisuals)
+        foreach (var (ray, visual, maxLength, restLength) in rayVisuals)
         {
-            visual.maxVisualCurveDistance = maxLength * rigScale;
+            float reach = maxLength * rigScale;
+            if (ControlPanelVisible && ray.isActiveAndEnabled && ray.TryGetCurrentUIRaycastResult(out var hit))
+            {
+                var lineOrigin = visual.lineOriginTransform != null ? visual.lineOriginTransform : ray.curveOrigin;
+                reach = Mathf.Max(reach, Vector3.Distance(lineOrigin.position, hit.worldPosition));
+            }
+            visual.maxVisualCurveDistance = reach;
             visual.restingVisualLineLength = Mathf.Max(0.7f, restLength) * rigScale;
         }
     }
@@ -74,6 +82,8 @@ public partial class VRModeManager
         canvas.renderMode = RenderMode.WorldSpace;
         canvas.worldCamera = xrCam;
         controlPanel = (RectTransform)canvas.transform;
+        foreach (var (caster, _) in casters)
+            if (caster is QuestUIInteractionCaster uiCaster) uiCaster.Panel = controlPanel;
         controlPanel.SetParent(rig, false);
         controlPanel.sizeDelta = new Vector2(1600f, 900f);
         controlPanel.pivot = new Vector2(0.5f, 0.5f);
@@ -81,6 +91,8 @@ public partial class VRModeManager
         if (!canvas.TryGetComponent<TrackedDeviceGraphicRaycaster>(out _))
             canvas.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
         controlGroup = canvasGo.AddComponent<CanvasGroup>();
+        uiPointers = origin.GetComponentsInChildren<NearFarInteractor>(true);
+        hoverFrames = new QuestUIHover[uiPointers.Length];
         brief = FindFirstObjectByType<ClientBriefPanel>();
         if (brief != null && brief.Canvas != null) AttachToPanel(brief.Canvas);
 
@@ -224,6 +236,27 @@ public partial class VRModeManager
         headLocated = tracked;
         previousModal = modal;
         previousTabletop = tabletop;
+        UpdateUIHover();
+        UpdateRayVisualScale(rig.lossyScale.x);
+    }
+
+    void UpdateUIHover()
+    {
+        if (uiPointers == null) return;
+        for (int i = 0; i < uiPointers.Length; i++)
+        {
+            var pointer = uiPointers[i];
+            GameObject hit = ControlPanelVisible && pointer != null && pointer.isActiveAndEnabled &&
+                pointer.TryGetCurrentUIRaycastResult(out var result) ? result.gameObject : null;
+            if (hoverFrames[i] == null)
+            {
+                if (hit == null) continue;
+                var frame = new GameObject("Controller hover", typeof(RectTransform), typeof(CanvasRenderer), typeof(QuestUIHover));
+                frame.transform.SetParent(controlPanel, false);
+                hoverFrames[i] = frame.GetComponent<QuestUIHover>();
+            }
+            hoverFrames[i].Show(hit);
+        }
     }
 
     void RefreshControlLegend()
