@@ -39,15 +39,44 @@ public partial class VRModeManager
             var pointer = hoverPointers[i];
             GameObject hit = pointer != null && pointer.isActiveAndEnabled &&
                 pointer.TryGetCurrentUIRaycastResult(out var result) ? result.gameObject : null;
-            if (hoverFrames[i] == null)
+            if (hoverFrames[i] == null) // first use, or it went down with a rebuilt button (brief, history, catalog)
             {
                 if (hit == null) continue;
+                // Left unparented until Show puts it on a control. Parked on the HUD root it was
+                // one of the HUD's own children, which the menu screen fades out one by one
+                // (HideNonMenuUI): that fade stayed on the frame through the whole menu visit.
                 var frame = new GameObject("Controller hover", typeof(RectTransform), typeof(CanvasRenderer), typeof(QuestUIHover));
-                frame.transform.SetParent(hoverRoot, false);
                 hoverFrames[i] = frame.GetComponent<QuestUIHover>();
             }
+            // never faded by anything of its own: it shows exactly when its control does
+            if (hoverFrames[i].TryGetComponent<CanvasGroup>(out var fade)) Destroy(fade);
             hoverFrames[i].Show(hit);
         }
+    }
+
+    NearFarInteractor leftRay;
+    NearFarInteractor LeftRay
+    {
+        get
+        {
+            if (leftRay == null && hoverPointers != null)
+                foreach (var ray in hoverPointers)
+                    if (ray != null && ray != rightRay &&
+                        (ray.handedness == UnityEngine.XR.Interaction.Toolkit.Interactors.InteractorHandedness.Left || ray.name.Contains("Left")))
+                        leftRay = ray;
+            return leftRay;
+        }
+    }
+
+    /// <summary>The ray is on a list that scrolls (the Undo history, the brief, the furniture
+    /// catalog): that hand's stick scrolls it and must not also zoom, orbit or tilt the view.
+    /// The XRI starter rig does the same for its own walking / turning.</summary>
+    static bool RayOnScrollList(NearFarInteractor ray)
+    {
+        if (ray == null || !ray.isActiveAndEnabled || !ray.TryGetCurrentUIRaycastResult(out var hit) || hit.gameObject == null)
+            return false;
+        return hit.gameObject.GetComponentInParent<UnityEngine.UI.ScrollRect>() != null
+               || hit.gameObject.GetComponentInParent<UnityEngine.UI.Scrollbar>() != null;
     }
 
     // Floor cells may contain furniture, especially at the centre of a furnished room.

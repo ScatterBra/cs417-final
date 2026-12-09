@@ -8,8 +8,11 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 /// Headset layout for the build UI. The head-locked HUD keeps only the numbers (budget,
 /// supplies, progress) and the floor switcher; the desktop chrome is regrouped:
 /// <list type="bullet">
-/// <item><b>Wrist menu</b> (left menu button): Save / Load / Undo / Reset / Brief / Menu
-/// and Display, on a small panel above the left controller. Press with the right ray.</item>
+/// <item><b>Wrist menu</b> (left menu button): Save / Load / Undo / Reset / Menu, Display
+/// and the Furniture lessons, on a small panel above the left controller. Press with the right ray.</item>
+/// <item><b>Client brief</b> (left stick click): opens and closes in the middle of the view.</item>
+/// <item><b>Clear view</b>: from picking a piece of furniture until it is placed, the floating
+/// panels (brief, Undo history, lesson card, wrist menu) step aside; then they come back.</item>
 /// <item><b>Tool palette</b> (right stick click): the toolbar with its style and variant
 /// rows and the furniture catalog, floating low in front of the player. Move with the
 /// right stick, <b>A</b> picks, <b>B</b> closes (the ray and trigger work on it too).</item>
@@ -47,7 +50,7 @@ public class VRHandMenus : MonoBehaviour
     readonly List<RectTransform> paletteRows = new List<RectTransform>();
     readonly RectTransform[] frame = new RectTransform[4];
 
-    InputAction stick, stickClick, btnA, btnB, menuBtn;
+    InputAction stick, stickClick, btnA, btnB, menuBtn, briefClick;
     Button current;
     bool latched, closeCheckPending;
     int panelsBeforePick;
@@ -69,7 +72,8 @@ public class VRHandMenus : MonoBehaviour
         btnA = new InputAction(type: InputActionType.Button, binding: "<XRController>{RightHand}/{PrimaryButton}");
         btnB = new InputAction(type: InputActionType.Button, binding: "<XRController>{RightHand}/{SecondaryButton}");
         menuBtn = new InputAction(type: InputActionType.Button, binding: "<XRController>{LeftHand}/{MenuButton}");
-        foreach (var a in new[] { stick, stickClick, btnA, btnB, menuBtn }) a.Enable();
+        briefClick = new InputAction(type: InputActionType.Button, binding: "<XRController>{LeftHand}/{Primary2DAxisClick}");
+        foreach (var a in new[] { stick, stickClick, btnA, btnB, menuBtn, briefClick }) a.Enable();
 
         var ui = GameUI.Instance;
         if (ui == null) return;
@@ -77,7 +81,7 @@ public class VRHandMenus : MonoBehaviour
         Hide(view);   // rotate / bird's-eye / view / walk / zoom: the controllers do this
         Hide(place);  // rotate / confirm / cancel: A, trigger and grip do this
         var briefTab = FindDeep(hud, "ClientBriefTab");
-        if (briefTab != null) Hide((RectTransform)briefTab); // Brief is on the wrist
+        if (briefTab != null) Hide((RectTransform)briefTab); // the brief opens with a left stick click
 
         CentrePanels(ui);
         BuildPalette(headCam);
@@ -88,7 +92,7 @@ public class VRHandMenus : MonoBehaviour
 
     void OnDestroy()
     {
-        foreach (var a in new[] { stick, stickClick, btnA, btnB, menuBtn }) a?.Dispose();
+        foreach (var a in new[] { stick, stickClick, btnA, btnB, menuBtn, briefClick }) a?.Dispose();
         PaletteOpen = WristOpen = false;
         if (Instance == this) Instance = null;
     }
@@ -110,7 +114,7 @@ public class VRHandMenus : MonoBehaviour
     public float panelCloser = 0.12f;
 
     /// <summary>On the head-locked HUD the desktop corners sit at the edge of sight, so the
-    /// Undo history and the client brief (both opened from the wrist) open in the middle,
+    /// Undo history (from the wrist) and the client brief (left stick click) open in the middle,
     /// larger and a little in front of the rest of the HUD.</summary>
     void CentrePanels(GameUI ui)
     {
@@ -207,7 +211,7 @@ public class VRHandMenus : MonoBehaviour
     {
         PaletteOpen = open;
         palette.enabled = open;
-        if (!open) return;
+        if (!open) { closeCheckPending = false; return; } // closed from elsewhere: nothing left to decide
         // opening the build tools ends View mode (entered with the right grip)
         if (bm == null) bm = FindFirstObjectByType<BuildManager>();
         if (bm != null && bm.OverviewOn) bm.ToggleOverviewMode();
@@ -349,6 +353,7 @@ public class VRHandMenus : MonoBehaviour
             file.anchorMin = file.anchorMax = file.pivot = new Vector2(0.5f, 0.5f);
             file.anchoredPosition = new Vector2(0f, 34f);
             TextOnlyButtons(file);
+            DropBriefButton(file);
         }
         if (display != null)
         {
@@ -367,6 +372,7 @@ public class VRHandMenus : MonoBehaviour
             lessonsButton = lessonsTab.GetComponentInChildren<Button>(true);
         }
         var card = hud.Find("FurnitureLessons/StudioLesson") as RectTransform;
+        lessonCard = card;
         if (card != null)
         {
             float metresPerUnit = Mathf.Max(hud.localScale.x, 1e-6f);
@@ -376,8 +382,23 @@ public class VRHandMenus : MonoBehaviour
         }
     }
 
-    RectTransform lessonsTab;
+    RectTransform lessonsTab, lessonCard;
     Button lessonsButton;
+
+    /// <summary>The brief has its own button now (left stick click): take it off the wrist
+    /// row and spread the other five evenly across the panel.</summary>
+    static void DropBriefButton(RectTransform row)
+    {
+        var brief = row.Find("Icon_Brief");
+        if (brief != null) brief.gameObject.SetActive(false);
+        var rest = new List<RectTransform>();
+        foreach (Transform c in row)
+            if (c.gameObject.activeSelf && c.GetComponent<Button>() != null) rest.Add((RectTransform)c);
+        rest.Sort((a, b) => a.anchoredPosition.x.CompareTo(b.anchoredPosition.x));
+        const float step = 112f; // 96-unit buttons with a 16-unit gap
+        for (int i = 0; i < rest.Count; i++)
+            rest[i].anchoredPosition = new Vector2((i - (rest.Count - 1) * 0.5f) * step, rest[i].anchoredPosition.y);
+    }
 
     /// <summary>The lessons open once furniture does (the tutorial unlocks it part-way).</summary>
     void UpdateLessonsTab(GameUI ui)
@@ -433,6 +454,108 @@ public class VRHandMenus : MonoBehaviour
         wristRt.localScale = Vector3.one * (wristWidth / WristUnits); // local to the rig: already scaled
     }
 
+    // ---------------------------------------------------------------- client brief
+
+    /// <summary>Left stick click: open or close the brief. If it is only tucked away for a
+    /// piece of furniture in hand, the click brings it back instead of closing it.</summary>
+    void UpdateBriefButton(GameUI ui)
+    {
+        if (!briefClick.WasPressedThisFrame()) return;
+        var group = BriefGroup(ui);
+        if (group != null && Untuck(group)) return;
+        ui.ToggleBrief();
+    }
+
+    CanvasGroup BriefGroup(GameUI ui)
+    {
+        var c = ui.BriefCanvas;
+        return c != null ? Group(c.transform) : null;
+    }
+
+    // ---------------------------------------------------------------- clear view while placing furniture
+
+    // A panel faded out (alpha 0, rays pass through) while a picked piece of furniture waits
+    // to be placed, and how to tell it is still open. Fading, not closing, leaves every
+    // panel's own state alone, so "back" is simply alpha 1 again.
+    readonly List<(CanvasGroup group, System.Func<bool> open)> tucked = new List<(CanvasGroup, System.Func<bool>)>();
+    int seenPicks, seenCommits;
+    bool clearView, wristWasOpen;
+
+    bool FurnitureInHand => bm.tool == BuildManager.Tool.Furniture && bm.ShowPlacementControls;
+
+    void UpdateClearView(GameUI ui)
+    {
+        bool picked = bm.FurniturePicks != seenPicks, placed = bm.FurnitureCommits != seenCommits;
+        seenPicks = bm.FurniturePicks;
+        seenCommits = bm.FurnitureCommits;
+
+        if (clearView && (placed || !FurnitureInHand)) EndClearView(); // put down, cancelled or another tool
+        else if (!clearView && picked && FurnitureInHand) BeginClearView(ui);
+
+        // closed meanwhile (e.g. Undo pressed on the wrist): no longer ours to bring back
+        for (int i = tucked.Count - 1; i >= 0; i--)
+            if (tucked[i].group == null || !tucked[i].open())
+            {
+                SetFaded(tucked[i].group, false);
+                tucked.RemoveAt(i);
+            }
+    }
+
+    void BeginClearView(GameUI ui)
+    {
+        clearView = true;
+        Tuck(BriefGroup(ui), () => ui.BriefVisible);
+        var history = ui.HistoryPanel;
+        if (history != null) Tuck(Group(history), () => history != null && history.gameObject.activeSelf);
+        var card = lessonCard;
+        if (card != null) Tuck(Group(card), () => card != null && card.gameObject.activeInHierarchy);
+        wristWasOpen = WristOpen;
+        if (WristOpen) SetWrist(false);
+        if (PaletteOpen) SetPalette(false); // picked with the ray: the tray goes too (not brought back: it is a tool, not a page)
+    }
+
+    void EndClearView()
+    {
+        clearView = false;
+        foreach (var (group, _) in tucked) SetFaded(group, false);
+        tucked.Clear();
+        if (wristWasOpen && !WristOpen) SetWrist(true);
+        wristWasOpen = false;
+    }
+
+    void Tuck(CanvasGroup group, System.Func<bool> open)
+    {
+        if (group == null || !open()) return; // only what is on screen right now
+        SetFaded(group, true);
+        tucked.Add((group, open));
+    }
+
+    /// <summary>Bring one tucked panel back early. False if it was not tucked.</summary>
+    bool Untuck(CanvasGroup group)
+    {
+        int i = tucked.FindIndex(x => x.group == group);
+        if (i < 0) return false;
+        SetFaded(group, false);
+        tucked.RemoveAt(i);
+        return true;
+    }
+
+    static CanvasGroup Group(Transform t)
+    {
+        // not "??": in the Editor a missing component is a fake-null object that ?? doesn't catch
+        var g = t.GetComponent<CanvasGroup>();
+        if (g == null) g = t.gameObject.AddComponent<CanvasGroup>();
+        return g;
+    }
+
+    static void SetFaded(CanvasGroup g, bool faded)
+    {
+        if (g == null) return;
+        g.alpha = faded ? 0f : 1f;
+        g.blocksRaycasts = !faded;
+        g.interactable = !faded;
+    }
+
     // ---------------------------------------------------------------- per frame
 
     void Update()
@@ -446,9 +569,13 @@ public class VRHandMenus : MonoBehaviour
         {
             if (PaletteOpen) SetPalette(false);
             if (WristOpen) SetWrist(false);
+            // menus / tour: keep a piece in hand tucked; a finished session gives everything back
+            if (clearView && (bm == null || !bm.SessionStarted)) EndClearView();
             return;
         }
 
+        UpdateClearView(ui);
+        UpdateBriefButton(ui);
         if (menuBtn.WasPressedThisFrame()) SetWrist(!WristOpen);
         if (WristOpen) UpdateLessonsTab(ui);
         if (PaletteOpen || closeCheckPending) PaletteInputFrame = Time.frameCount;

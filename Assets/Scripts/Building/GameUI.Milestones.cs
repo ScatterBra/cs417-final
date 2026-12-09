@@ -116,7 +116,8 @@ public partial class GameUI
         if (met && !wasBriefMet && !silent)
             Alert(briefIconBtn != null ? (RectTransform)briefIconBtn.transform : null,
                   clientBrief != null && clientBrief.Visible ? "Every item on the brief is met. Submit when you are ready."
-                                                             : "Every item on the brief is met. Open Brief to submit.", 1.3f);
+                  : VRModeManager.Active ? "Every item on the brief is met. Click the LEFT stick to open it and submit."
+                                         : "Every item on the brief is met. Open Brief to submit.", 1.3f);
         wasBriefMet = met;
     }
 

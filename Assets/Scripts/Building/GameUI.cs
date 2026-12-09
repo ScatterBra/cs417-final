@@ -49,7 +49,7 @@ public partial class GameUI : MonoBehaviour
     RectTransform viewPanelRt;
     RectTransform placePanelRt;
     RectTransform menuPanel;
-    RectTransform filePanelRt; // Save / Load / Undo / Reset / Brief / Menu row (VR: moves to the wrist)
+    RectTransform filePanelRt; // Save / Load / Undo / Reset / Brief / Menu row (VR: moves to the wrist, minus Brief)
     readonly List<GameObject> isoOnlyButtons = new List<GameObject>(); // RotL/RotR/Top: hidden in walk
     readonly List<GameObject> storyOnlyButtons = new List<GameObject>(); // Brief/Submit: hidden in free mode
     // normal = the un-selected tint: dark box for text tools, white for bare icons
@@ -254,6 +254,7 @@ public partial class GameUI : MonoBehaviour
     void Update()
     {
         if (bm == null) return;
+        if (clientBrief != null && clientBrief.Visible) EnsureBriefClose(); // the panel may rebuild while open
         if (furniturePlacementHint != null)
         {
             string placement = bm.FurniturePlacementHint;
@@ -717,6 +718,11 @@ public partial class GameUI : MonoBehaviour
         if (studioAudio != null) studioAudio.Tap(); // open / close brief feedback
     }
 
+    /// <summary>VR: the brief opens and closes with a left stick click (VRHandMenus).</summary>
+    internal void ToggleBrief() => ToggleBriefPanel();
+    internal bool BriefVisible => clientBrief != null && clientBrief.Visible;
+    internal Canvas BriefCanvas => clientBrief != null ? clientBrief.Canvas : null;
+
     /// <summary>Open/close the merged brief. Story mode shows the current job;
     /// free mode shows the Client Brief panel's own client list.</summary>
     void ShowBrief(bool show)
@@ -740,7 +746,13 @@ public partial class GameUI : MonoBehaviour
     void EnsureBriefClose()
     {
         if (clientBrief == null || clientBrief.Canvas == null) return;
-        var panel = clientBrief.Canvas.transform.Find("ClientBriefPanel") as RectTransform;
+        // The brief rebuilds its panel on open and Destroy() only lands at the end of the
+        // frame, so the old panel is still a child here: Find() would return it and the ×
+        // would die with it. The live panel is the newest one, i.e. the last sibling.
+        RectTransform panel = null;
+        var canvas = clientBrief.Canvas.transform;
+        for (int i = canvas.childCount - 1; i >= 0 && panel == null; i--)
+            if (canvas.GetChild(i).name == "ClientBriefPanel") panel = canvas.GetChild(i) as RectTransform;
         if (panel == null) return;
         var rt = panel.Find("Btn_×") as RectTransform;
         if (rt == null)

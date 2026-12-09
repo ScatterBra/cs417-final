@@ -140,6 +140,7 @@
     <Compile Include="Assets\Scripts\Building\InteriorAccessibility.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\CameraController.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\Benchmark03.cs" />
+    <Compile Include="Assets\Scripts\Building\GridSystem.WallDepth.cs" />
     <Compile Include="Assets\Scripts\Evaluation\ClientTourDirector.cs" />
     <Compile Include="Assets\Scripts\Building\Brief.cs" />
     <Compile Include="Assets\Scripts\Building\GridSystem.Roofs.cs" />

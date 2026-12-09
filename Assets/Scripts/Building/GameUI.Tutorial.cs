@@ -26,7 +26,7 @@ public partial class GameUI
 
     enum CoachGoal
     {
-        Next, PaletteFloor, FloorTiles, Orbit, Zoom, Pitch, Pan,
+        Next, BriefPeek, PaletteFloor, FloorTiles, Orbit, Zoom, Pitch, Pan,
         OneRoom, Undo, TwoRooms, Doors, GoUp, Roof, GoDown, ViewInspect,
         WalkMove, Bedroom, Living, WalkOut, BriefOpen, Submitted,
     }
@@ -64,6 +64,11 @@ public partial class GameUI
             "Your first client wants a small home: a <b>living room</b> and a <b>bedroom</b>, with a door and a roof. " +
             "Each step moves on by itself once you have done it. Aim your <b>RIGHT</b> hand's ray at <b>Next</b> and pull the <b>trigger</b>.",
             unlocks: new[] { BuildManager.Tool.Floor, BuildManager.Tool.Erase }),
+        new CoachStep(ChStart, CoachGoal.BriefPeek, "Read the brief",
+            "Everything the client asked for is on their <b>Brief</b> (top left). Open it, read the list, then close it " +
+            "again. Its lines tick themselves off as you build.",
+            "Everything the client asked for is on their brief. <b>Click the LEFT stick</b> (press it down) to open it, " +
+            "read the list, then click it again to close it. Its lines tick themselves off as you build."),
         new CoachStep(ChStart, CoachGoal.PaletteFloor, "Your tools",
             null,
             "<b>Click the RIGHT stick</b> to open your tools. Push the stick to move the highlight, <b>A</b> picks and " +
@@ -104,8 +109,9 @@ public partial class GameUI
         new CoachStep(ChWalls, CoachGoal.Undo, "Take it back",
             "Everyone misplaces a wall. Press <b>Ctrl+Z</b> (or <b>Undo</b>, top left) to take back your last step, " +
             "then build it again. <b>Erase</b> (key <b>3</b>) removes any single piece.",
-            "Press the <b>LEFT menu button</b>: your wrist menu holds Save, Undo, the Brief, the Menu and Display. " +
-            "Point at <b>Undo</b>, then <b>Undo last step</b>, and build it again. <b>Erase</b> in your tools removes any single piece."),
+            "Press the <b>LEFT menu button</b>: your wrist menu holds Save, Load, Undo, Reset, the Menu, Display and the " +
+            "Furniture lessons. Point at <b>Undo</b>, then <b>Undo last step</b>, and build it again. <b>Erase</b> in your " +
+            "tools removes any single piece."),
         new CoachStep(ChWalls, CoachGoal.TwoRooms, "Two rooms",
             "The client needs two rooms. Drag a wall straight across the floor so it closes into <b>two rooms</b>.",
             "The client needs two rooms. Sweep a wall straight across the floor so it closes into <b>two rooms</b>.",
@@ -151,7 +157,9 @@ public partial class GameUI
             "A room counts once it is closed, floored and furnished. Pick <b>Furn</b> (key <b>8</b>), open the " +
             "<b>Bedroom</b> tab and choose a bed. Click inside one room, <b>R</b> turns it, the green tick places it.",
             "A room counts once it is closed, floored and furnished. Open your tools, pick <b>Furn</b>, then the " +
-            "<b>Bedroom</b> tab and a bed. Aim inside one room: <b>A</b> turns it, the <b>trigger</b> places it.",
+            "<b>Bedroom</b> tab and a bed. While it is in your hand the floating panels step aside so you can see the room; " +
+            "they come back once it is down. Aim inside one room: <b>A</b> turns it, the <b>trigger</b> places it, " +
+            "the <b>RIGHT grip</b> drops it.",
             flash: BuildManager.Tool.Furniture, unlocks: new[] { BuildManager.Tool.Furniture }),
         new CoachStep(ChFurnish, CoachGoal.Living, "A sofa for the living room",
             "Now open the <b>Living</b> tab and put a sofa or a bench in the other room.",
@@ -163,15 +171,16 @@ public partial class GameUI
 
         // ---- handing over: the brief and submit
         new CoachStep(ChHand, CoachGoal.BriefOpen, "Check the brief",
-            "Open <b>Brief</b> (top left). Ticked lines are done; click a red one and the camera shows you where it falls short.",
-            "Open your wrist menu (<b>LEFT menu button</b>) and point at <b>Brief</b>. Ticked lines are done; point at a red one " +
-            "to see where it falls short.",
+            "Open <b>Brief</b> (top left) again. Ticked lines are done; click a red one and the camera shows you where it " +
+            "falls short. The <b>mouse wheel</b> scrolls a long list.",
+            "<b>Click the LEFT stick</b> to open the brief again. Ticked lines are done; point at a red one to see where it " +
+            "falls short. With your ray on the list, that hand's stick scrolls it.",
             unlocks: new[] { BuildManager.Tool.Stair, BuildManager.Tool.Pillar, BuildManager.Tool.Balcony }),
         new CoachStep(ChHand, CoachGoal.Submitted, "Hand over the keys",
             "When every must-have is ticked, press <b>Submit</b> at the bottom of the brief. Stairs, pillars and balconies " +
             "are open now if you want to add more first.",
-            "When every must-have is ticked, point at <b>Submit</b> at the bottom of the brief. Stairs, pillars and balconies " +
-            "are open now if you want to add more first."),
+            "When every must-have is ticked, point at <b>Submit</b> at the bottom of the brief and pull the <b>trigger</b> " +
+            "(closed it? a <b>LEFT stick</b> click opens it). Stairs, pillars and balconies are open now if you want to add more first."),
     };
 
     // ---- state ------------------------------------------------------------------------
@@ -183,7 +192,7 @@ public partial class GameUI
     string coachRendered;    // last text drawn, so TMP only rebuilds on change
 
     // per-step progress, cleared when a step begins
-    bool coachNextPressed, coachPalettePicked, coachUndone, coachSawView, coachSawInspect;
+    bool coachNextPressed, coachPalettePicked, coachUndone, coachSawView, coachSawInspect, coachBriefSeen;
     float coachYaw, coachPitch, coachZoom, coachPan, coachWalked;
     bool coachHasCam, coachHasWalkPos;
     float coachLastYaw, coachLastPitch, coachLastSize;
@@ -309,6 +318,7 @@ public partial class GameUI
         switch (goal)
         {
             case CoachGoal.Next: return coachNextPressed ? 1f : 0f;
+            case CoachGoal.BriefPeek: return coachBriefSeen ? (BriefVisible ? 0.5f : 1f) : 0f; // opened, then closed
             case CoachGoal.PaletteFloor:
                 return coachPalettePicked && ToolbarGroupOf(bm.tool) == BuildManager.Tool.Floor ? 1f : 0f;
             case CoachGoal.FloorTiles: return GroundFloorTiles() / (float)FloorTilesNeeded;
@@ -430,6 +440,8 @@ public partial class GameUI
             coachUndoCount = bm.UndoCount;
         }
 
+        if (goal == CoachGoal.BriefPeek && BriefVisible) coachBriefSeen = true;
+
         if (goal == CoachGoal.ViewInspect)
         {
             if (bm.OverviewOn) coachSawView = true;
@@ -454,7 +466,7 @@ public partial class GameUI
     {
         coachShown = TutorialStep;
         coachRendered = null;
-        coachNextPressed = coachPalettePicked = coachUndone = coachSawView = coachSawInspect = false;
+        coachNextPressed = coachPalettePicked = coachUndone = coachSawView = coachSawInspect = coachBriefSeen = false;
         coachYaw = coachPitch = coachZoom = coachPan = coachWalked = 0f;
         coachHasCam = coachHasWalkPos = false;
         coachEpoch = -1;

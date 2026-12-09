@@ -377,6 +377,7 @@ public class BuildManager : MonoBehaviour
             if (selectedFurniture == null) return;
             movingPiece = piece;
             furnRot = piece.rot;
+            FurniturePicks++;
             ShowToast("Choose the new location, then confirm.");
             return;
         }
@@ -481,6 +482,7 @@ public class BuildManager : MonoBehaviour
                 }
                 hasPendingFurn = false;
                 HideGhost();
+                FurnitureCommits++;
             }
             else { StudioFeedback.Play(ghost.position, StudioCue.Reject); ShowToast(error); }
         }
@@ -568,7 +570,14 @@ public class BuildManager : MonoBehaviour
         ClearPlacement(false);
         selectedFurniture = item;
         tool = Tool.Furniture;
+        FurniturePicks++;
     }
+
+    /// <summary>Times a piece of furniture was taken in hand (picked from the catalog or
+    /// lifted to move) and put down (placed or moved). VR hides its floating panels in
+    /// between (VRHandMenus).</summary>
+    public int FurniturePicks { get; private set; }
+    public int FurnitureCommits { get; private set; }
 
     public void SelectFloorStyle(string styleName)
     {
@@ -1795,7 +1804,7 @@ public class BuildManager : MonoBehaviour
         furnModelGhost.localRotation = Quaternion.Euler(0f, 90f * furnRot, 0f);
 
         showingFurnitureGhost = true;
-        ShowGhost(grid.transform.TransformPoint(foot + Vector3.up * 0.02f), new Vector3(fpt.x * 1.02f, 0.04f, fpt.y * 1.02f), ok);
+        ShowGhost(grid.transform.TransformPoint(foot + Vector3.up * 0.025f), new Vector3(fpt.x * 1.02f, 0.04f, fpt.y * 1.02f), ok); // 5 mm clear of the floor: no z-fighting
         showingFurnitureGhost = false;
     }
 

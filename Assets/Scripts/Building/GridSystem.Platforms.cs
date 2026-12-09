@@ -131,7 +131,7 @@ public partial class GridSystem
             // solid raised block on the floor tile, with a darker nosing round the top
             float bottom = 0.12f, rise = splitLevelRise;
             SupportPart(t, "Block", new Vector3(0f, bottom + rise * 0.5f, 0f), new Vector3(s, rise, s), m, true);
-            SupportPart(t, "Nosing", new Vector3(0f, bottom + rise - 0.02f, 0f), new Vector3(s * 1.01f, 0.04f, s * 1.01f), frameMaterial, false);
+            SupportPart(t, "Nosing", new Vector3(0f, bottom + rise - 0.022f, 0f), new Vector3(s * 1.01f, 0.04f, s * 1.01f), frameMaterial, false); // top 2 mm under the tatami: was the same plane (z-fighting)
         }
     }
 

@@ -26,8 +26,9 @@ using UnityEngine.XR.Management;
 /// Controls — right trigger: build and place (stairs and furniture go down on the pull,
 /// no separate confirm) · right grip: cancel everything and switch to View (look and
 /// inspect only; opening the tool palette builds again) · B: walk inside / back to the model ·
-/// left menu: wrist menu · right stick click: tool
-/// palette (stick moves, A picks, B closes; see VRHandMenus).
+/// left menu: wrist menu · left stick click: client brief · right stick click: tool
+/// palette (stick moves, A picks, B closes; see VRHandMenus). While a picked piece of
+/// furniture waits to be placed, the floating panels step aside.
 /// Left stick — tabletop: forward / back tilts the view between low and bird's-eye;
 /// walking: moves in all directions. Right stick while walking: snap turn.
 /// Tabletop only — right stick left/right: orbit · right stick up/down: zoom ·
@@ -89,7 +90,7 @@ public partial class VRModeManager : MonoBehaviour
     public float pitchSpeed = 40f;
     [Tooltip("Lowest and highest point on the hemisphere around the house, in degrees above the horizon.")]
     public float minElevation = 5f;
-    public float maxElevation = 89f;
+    public float maxElevation = 45f;
 
     [Header("Build-mode range (tabletop)")]
     [Tooltip("How far the head may wander from the plot edge, in player metres (walking around the table).")]
@@ -377,11 +378,14 @@ public partial class VRModeManager : MonoBehaviour
 
 
         // Right stick left/right: smooth orbit around the model centre.
-        Vector2 rs = PaletteHasInput ? Vector2.zero : rightStick.ReadValue<Vector2>(); // palette open: the stick moves its selection
+        // palette open: the stick moves its selection; ray on a scroll list: the stick scrolls it
+        Vector2 rs = PaletteHasInput || RayOnScrollList(rightRay) ? Vector2.zero : rightStick.ReadValue<Vector2>();
         if (Mathf.Abs(rs.x) > stickDeadzone && Mathf.Abs(rs.x) >= Mathf.Abs(rs.y))
         {
             float k = (Mathf.Abs(rs.x) - stickDeadzone) / (1f - stickDeadzone); // ease in from the deadzone
-            rig.RotateAround(pivot, Vector3.up, -Mathf.Sign(rs.x) * k * orbitSpeed * dt);
+            float orbitStep = -Mathf.Sign(rs.x) * k * orbitSpeed * dt;
+            rig.RotateAround(pivot, Vector3.up, orbitStep);
+            tiltAxis = Quaternion.AngleAxis(orbitStep, Vector3.up) * tiltAxis; // the tilt turns with the orbit
             Raise(ControllerAction.Orbit, k * orbitSpeed * dt);
         }
 
@@ -402,32 +406,39 @@ public partial class VRModeManager : MonoBehaviour
         // Left stick forward/back: pitch. The head travels on an arc around the model centre
         // at the same distance, from a low three-quarter view up to nearly straight down
         // (the desktop bird's-eye). The world never tilts, so it stays comfortable.
-        float ly = leftStick.ReadValue<Vector2>().y;
+        float ly = RayOnScrollList(LeftRay) ? 0f : leftStick.ReadValue<Vector2>().y;
         if (Mathf.Abs(ly) > stickDeadzone) Pitch(Mathf.Sign(ly) * (Mathf.Abs(ly) - stickDeadzone) / (1f - stickDeadzone) * pitchSpeed * dt);
 
         KeepHeadInRange();
     }
 
+    // the hemisphere tilt currently applied to the rig, so it can be undone exactly
+    float rigTilt;
+    Vector3 tiltAxis = Vector3.right;
+
     /// <summary>Hemisphere orbit: the whole rig swings round the model centre on a
-    /// horizontal axis, so the head travels over a half-sphere AND keeps looking at the
-    /// house centre, from near the horizon up to straight overhead (the bird's-eye).
-    /// This tilts the world in the headset, like an orbit camera.</summary>
+    /// horizontal axis, so the head travels over part of a sphere AND keeps looking at
+    /// the house centre, from near the horizon up to <see cref="maxElevation"/>.
+    /// The tilt is always rebuilt from level (undo the last one, apply the new total
+    /// around a fresh axis): tilts around different axes would otherwise stack into a
+    /// sideways roll of the horizon.</summary>
     void Pitch(float degrees)
     {
+        if (rigTilt != 0f) rig.RotateAround(pivot, tiltAxis, -rigTilt);
         Vector3 offset = xrCam.transform.position - pivot;
         float dist = offset.magnitude;
-        if (dist < 1e-4f) return;
+        if (dist < 1e-4f) { rigTilt = 0f; return; }
         Vector3 flat = Vector3.ProjectOnPlane(offset, Vector3.up);
         if (flat.sqrMagnitude < 1e-8f) flat = -Vector3.ProjectOnPlane(xrCam.transform.forward, Vector3.up); // overhead
         if (flat.sqrMagnitude < 1e-8f) flat = -Vector3.ProjectOnPlane(xrCam.transform.up, Vector3.up);
-        float elevation = Mathf.Asin(Mathf.Clamp(offset.y / dist, -1f, 1f)) * Mathf.Rad2Deg;
-        float next = Mathf.Clamp(elevation + degrees, minElevation, maxElevation);
-        float delta = next - elevation;
-        if (Mathf.Abs(delta) < 1e-4f) return;
+        float level = Mathf.Asin(Mathf.Clamp(offset.y / dist, -1f, 1f)) * Mathf.Rad2Deg; // elevation with no tilt
+        float current = level + rigTilt;
+        float next = Mathf.Clamp(current + degrees, minElevation, maxElevation);
         // axis perpendicular to the head's direction from the centre; positive lifts the head
-        Vector3 axis = Vector3.Cross(flat.normalized, Vector3.up);
-        rig.RotateAround(pivot, axis, delta);
-        Raise(ControllerAction.Pitch, Mathf.Abs(delta));
+        tiltAxis = Vector3.Cross(flat.normalized, Vector3.up);
+        rigTilt = next - level;
+        if (rigTilt != 0f) rig.RotateAround(pivot, tiltAxis, rigTilt);
+        if (Mathf.Abs(next - current) > 1e-4f) Raise(ControllerAction.Pitch, Mathf.Abs(next - current));
     }
 
     /// <summary>Right grip: drop whatever is being placed or dragged, close the tool palette
@@ -445,7 +456,11 @@ public partial class VRModeManager : MonoBehaviour
     }
 
     /// <summary>Undo any hemisphere tilt: keep only the rig's heading.</summary>
-    void Upright() => rig.rotation = Quaternion.Euler(0f, rig.eulerAngles.y, 0f);
+    void Upright()
+    {
+        rigTilt = 0f;
+        rig.rotation = Quaternion.Euler(0f, rig.eulerAngles.y, 0f);
+    }
 
     Vector3 ClampToPlot(Vector3 p, float margin)
     {
@@ -512,7 +527,7 @@ public partial class VRModeManager : MonoBehaviour
             if (canvasGo.GetComponent<TrackedDeviceGraphicRaycaster>() == null)
                 canvasGo.AddComponent<TrackedDeviceGraphicRaycaster>();
 
-            // Submit and client-choice controls share the wrist panel in VR.
+            // the brief (Submit, client choice) floats in the HUD; a left stick click opens it
             var brief = FindFirstObjectByType<ClientBriefPanel>();
             if (brief != null && brief.Canvas != null)
             {
@@ -529,7 +544,7 @@ public partial class VRModeManager : MonoBehaviour
                     panel.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
             }
 
-            // wrist menu (left menu button) + tool palette (right stick click); the HUD keeps the numbers
+            // wrist menu (left menu button), brief (left stick click), tool palette (right stick click); the HUD keeps the numbers
             gameObject.AddComponent<VRHandMenus>().Init(this, rig, xrCam, rt, FindChildRecursive(rig, "Left Controller"));
             SetupQuestPointing(rt); // hover frames, rays that reach the whole HUD (VRModeManager.Quest)
         }
@@ -620,6 +635,7 @@ public partial class VRModeManager : MonoBehaviour
         if (ui == null) return;
         foreach (Transform child in hudRt)
         {
+            if (child.GetComponent<QuestUIHover>() != null) continue; // a ray's hover frame between controls
             bool keep = ui.IsMenuLayer(child);
             var group = child.GetComponent<CanvasGroup>();
             if (keep)

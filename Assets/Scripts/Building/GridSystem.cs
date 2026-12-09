@@ -292,7 +292,7 @@ public partial class GridSystem : MonoBehaviour
             var t = piece.transform;
             Vector3 pos = WallCenterLocal(piece.x, piece.z, piece.dir, piece.level);
             t.localPosition = new Vector3(pos.x, pos.y + lift, pos.z);
-            t.localScale = Vector3.one;
+            t.localScale = WallDepthScale(piece); // keep the anti-z-fighting offsets (GridSystem.WallDepth)
         }
         foreach (var kv in floors)
         {
@@ -1435,7 +1435,7 @@ public partial class GridSystem : MonoBehaviour
         var t = piece.transform;
         t.localPosition = WallCenterLocal(piece.x, piece.z, piece.dir, piece.level);
         t.localRotation = piece.dir == 1 ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
-        t.localScale = Vector3.one;
+        t.localScale = WallDepthScale(piece); // a few mm apart from its neighbours: no z-fighting (GridSystem.WallDepth)
 
         var old = new List<GameObject>();
         foreach (Transform c in t) old.Add(c.gameObject);
@@ -1796,7 +1796,7 @@ public partial class GridSystem : MonoBehaviour
                 Cube("Soffit", new Vector3(0f, (1.98f + H) * 0.5f + baseY, s * (face + d)), new Vector3(w, H - 1.98f, 0.04f), wallM);
                 if (paperMaterial == null) paperMaterial = CreateTransparentMaterial(new Color(0.97f, 0.95f, 0.88f, 0.8f));
                 Cube("Scroll", new Vector3(0f, baseY + 1.2f, s * (face + 0.008f)), new Vector3(0.32f, 0.95f, 0.012f), paperMaterial);
-                Cube("Ink", new Vector3(0f, baseY + 1.3f, s * (face + 0.016f)), new Vector3(0.03f, 0.5f, 0.004f), frameMaterial);
+                Cube("Ink", new Vector3(0f, baseY + 1.3f, s * (face + 0.017f)), new Vector3(0.03f, 0.5f, 0.004f), frameMaterial); // 1 mm proud of the scroll
                 Cube("RollerTop", new Vector3(0f, baseY + 1.68f, s * (face + 0.015f)), new Vector3(0.38f, 0.025f, 0.025f), frameMaterial);
                 Cube("RollerBottom", new Vector3(0f, baseY + 0.72f, s * (face + 0.015f)), new Vector3(0.38f, 0.025f, 0.025f), frameMaterial);
                 Cube("Vase", new Vector3(0.22f, baseY + 0.15f + 0.09f, s * (face + d * 0.5f)), new Vector3(0.09f, 0.18f, 0.09f), frameMaterial);

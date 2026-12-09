@@ -215,7 +215,7 @@ public partial class GridSystem
         var t = piece.transform;
         t.localPosition = EdgeBaseLocal(piece.x, piece.z, piece.dir, piece.level);
         t.localRotation = piece.dir == 1 ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
-        t.localScale = Vector3.one;
+        t.localScale = EdgeDepthScale(piece); // a few mm apart from its neighbours (GridSystem.WallDepth)
 
         var old = new List<GameObject>();
         foreach (Transform c in t) old.Add(c.gameObject);
@@ -364,7 +364,7 @@ public partial class GridSystem
             var p = kv.Value;
             if (p.gameObject.activeSelf != visible) p.gameObject.SetActive(visible);
             p.transform.localPosition = EdgeBaseLocal(p.x, p.z, p.dir, p.level) + Vector3.up * lift;
-            p.transform.localScale = Vector3.one;
+            p.transform.localScale = EdgeDepthScale(p);
         }
     }
 

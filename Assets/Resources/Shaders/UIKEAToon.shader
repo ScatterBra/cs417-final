@@ -19,6 +19,7 @@ Shader "UIKEA/Toon"
         _RimPower ("Rim Power", Range(1, 8)) = 4
         _OutlineColor ("Outline Color", Color) = (0.20, 0.16, 0.14, 1)
         _OutlineWidth ("Outline Width (px)", Range(0, 4)) = 1.1
+        _OutlineDepthPush ("Outline Depth Push (fraction of distance)", Range(0, 0.01)) = 0.0015
         _Smoothness ("Smoothness (unused, kept for Lit swaps)", Range(0, 1)) = 0.05
     }
 
@@ -41,6 +42,7 @@ Shader "UIKEA/Toon"
             float _RimPower;
             float4 _OutlineColor;
             float _OutlineWidth;
+            float _OutlineDepthPush;
             float _Smoothness;
         CBUFFER_END
         ENDHLSL
@@ -163,7 +165,13 @@ Shader "UIKEA/Toon"
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(i);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                float4 cs = TransformObjectToHClip(i.positionOS.xyz);
+                // Push the hull a little away from the camera (a fraction of its distance,
+                // so the same on screen near and far). Without it, back faces lying on or
+                // just inside a visible face (wall joints, a door in its frame, arch slices)
+                // fight that face for the pixel and speckle it with outline colour.
+                float3 posVS = TransformWorldToView(TransformObjectToWorld(i.positionOS.xyz));
+                posVS.z *= 1.0 + _OutlineDepthPush; // view space looks down -z: further away
+                float4 cs = TransformWViewToHClip(posVS);
                 float3 nWS = TransformObjectToWorldNormal(i.normalOS);
                 float2 nCS = mul((float3x3)GetWorldToHClipMatrix(), nWS).xy;
                 float len = max(length(nCS), 1e-5);
