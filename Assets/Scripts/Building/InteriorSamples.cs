@@ -156,8 +156,16 @@ public sealed class InteriorSamples : MonoBehaviour
         sheet = Surface(overlay,"Upholstery workbench",Vector2.zero,new Vector2(1130,678),new Color(.105f,.13f,.15f,1));
         Label(sheet, "Finish workbench", 34, -307, 294, 440, 52);
         Button("Done", 479, 294, 112, 46, Close);
-        trayLabel = Label(sheet, "Supply tray", 21, -392, 238, 250, 35);
-        Button("Restock tray", -110, 238, 160, 36, () => { contents.Restock(); Sync("Missing raw supplies refilled in available tray slots."); });
+        trayLabel = Label(sheet, "Supply tray", 21, -459, 238, 160, 35);
+        Button("Restock tray", -290, 238, 160, 36, () => { contents.Restock(); Sync("Missing raw supplies refilled in available tray slots."); });
+
+        Button("Reset bench", -110, 238, 160, 36, () =>
+        {
+            contents.ResetToInitialSupplies();
+            selected = null;
+            ghost.gameObject.SetActive(false);
+            Sync("Workbench reset. Five raw supplies on the tray. Sample case empty.");
+        });
 
         var image = new GameObject("Physical supply tray", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         tray = (RectTransform)image.transform;

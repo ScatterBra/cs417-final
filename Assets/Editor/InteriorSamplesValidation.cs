@@ -141,6 +141,13 @@ public static class InteriorSamplesValidation
                 Check(InteriorSamples.QuickLabel(builder)==null, "the previous session's pin is gone before opening the workbench");
                 InteriorSamples.Toggle(GameUI.Instance);
                 CheckFreshCase();
+                var fresh = builder.SampleCase;
+                Check(fresh.Pack(fresh.OnBench(0)) && fresh.Pack(fresh.OnBench(4)), "packed fresh flax and wax");
+                Click("Btn_Linen");
+                Click("Btn_Pin swatch");
+                Click("Btn_Reset bench");
+                CheckFreshCase();
+                Check(InteriorSamples.QuickLabel(builder)==null, "manual reset clears the pinned finish");
                 builder.EndSession();
                 Finish(true);
             }
