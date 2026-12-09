@@ -1439,7 +1439,11 @@ public partial class GridSystem : MonoBehaviour
 
         var old = new List<GameObject>();
         foreach (Transform c in t) old.Add(c.gameObject);
-        foreach (var c in old) Kill(c);
+        foreach (var c in old)
+        {
+            c.SetActive(false); // Destroy is deferred in play mode. Retire old colliders now.
+            Kill(c);
+        }
 
         BuildWallChildren(piece);
         if (WallSeeThrough) piece.SetPreviewMaterial(seeThroughMaterial);
@@ -1633,6 +1637,12 @@ public partial class GridSystem : MonoBehaviour
         float L = cellSize + wallThickness;
         float T = wallThickness;
         float H = wallHeight;
+        float doorW = cellSize * .85f;
+        // Floor tiles rise 12 cm above the wall base. Measure clearance from their top.
+        float head = Mathf.Min(doorHeight + .12f, H - .01f);
+        Transform geometry = piece.transform;
+        Transform primaryLeaf = null, secondaryLeaf = null;
+        GameObject closedModel = null;
 
         // Modeled walls: the wall's style provides prefabs first, then the global
         // slots, then procedural cubes tinted with the style color.
@@ -1649,9 +1659,23 @@ public partial class GridSystem : MonoBehaviour
             model.transform.localPosition = new Vector3(0f, -H * 0.5f, 0f); // parent sits at mid-height
             model.transform.localRotation = Quaternion.identity;
             model.transform.localScale = Vector3.one;
-            if (model.GetComponentInChildren<Collider>() == null)
-                AddWallColliders(model, piece.opening, L, T, H);
-            return;
+            if (!IsDoorLike(piece.opening))
+            {
+                if (model.GetComponentInChildren<Collider>() == null)
+                {
+                    var box = model.AddComponent<BoxCollider>();
+                    box.center = new Vector3(0f, H * .5f, 0f);
+                    box.size = new Vector3(L, H, T);
+                }
+                piece.BindDoor(null, null, 0, 0, H, T, null, null);
+                return;
+            }
+            // Optional decorative wall prefabs can be a single baked mesh. Use their
+            // closed appearance, but keep doorway collision on the articulated geometry.
+            closedModel = model;
+            foreach (var collider in model.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+            geometry = new GameObject("Door geometry").transform;
+            geometry.SetParent(piece.transform, false);
         }
 
         // solid walls take their style's material; door/window walls keep the
@@ -1664,11 +1688,19 @@ public partial class GridSystem : MonoBehaviour
             ? frameMaterial
             : WallKindMaterialFor(piece.opening, piece.styleName);
 
-        void Cube(string cubeName, Vector3 center, Vector3 scale, Material m)
+        Transform Hinge()
+        {
+            var hinge = new GameObject("Door hinge").transform;
+            hinge.SetParent(geometry, false);
+            hinge.localPosition = Vector3.left * (doorW * .5f);
+            return hinge;
+        }
+
+        void Cube(string cubeName, Vector3 center, Vector3 scale, Material m, Transform parent = null)
         {
             var c = GameObject.CreatePrimitive(PrimitiveType.Cube);
             c.name = cubeName;
-            c.transform.SetParent(piece.transform, false);
+            c.transform.SetParent(parent != null ? parent : geometry, false);
             c.transform.localPosition = center;
             c.transform.localScale = scale;
             c.GetComponent<MeshRenderer>().sharedMaterial = m;
@@ -1682,12 +1714,12 @@ public partial class GridSystem : MonoBehaviour
 
             case WallOpening.Door:
             {
-                float doorW = cellSize * 0.85f;
                 float sideW = (L - doorW) * 0.5f;
                 Cube("JambL", new Vector3(-(doorW + sideW) * 0.5f, 0f, 0f), new Vector3(sideW, H, T), wallM);
                 Cube("JambR", new Vector3((doorW + sideW) * 0.5f, 0f, 0f), new Vector3(sideW, H, T), wallM);
-                Cube("Lintel", new Vector3(0f, doorHeight * 0.5f, 0f), new Vector3(doorW, H - doorHeight, T), wallM);
-                Cube("Panel", new Vector3(0f, (doorHeight - H) * 0.5f, 0f), new Vector3(doorW * 0.94f, doorHeight * 0.97f, T * 0.4f), accentM);
+                Cube("Lintel", new Vector3(0f, head * 0.5f, 0f), new Vector3(doorW, H - head, T), wallM);
+                primaryLeaf = Hinge();
+                Cube("Panel", new Vector3(doorW * .5f, (head - H) * 0.5f, 0f), new Vector3(doorW * 0.94f, head * 0.97f, T * 0.4f), accentM, primaryLeaf);
                 break;
             }
 
@@ -1709,17 +1741,16 @@ public partial class GridSystem : MonoBehaviour
             case WallOpening.Shoji:
             {
                 // Doorway like a door wall, filled by two sliding paper panels on
-                // offset tracks. Panels lose their colliders: the opening stays walkable.
-                float doorW = cellSize * 0.85f;
+                // offset tracks. Each panel carries its collider as it slides.
                 float sideW = (L - doorW) * 0.5f;
                 Cube("JambL", new Vector3(-(doorW + sideW) * 0.5f, 0f, 0f), new Vector3(sideW, H, T), wallM);
                 Cube("JambR", new Vector3((doorW + sideW) * 0.5f, 0f, 0f), new Vector3(sideW, H, T), wallM);
-                Cube("Lintel", new Vector3(0f, doorHeight * 0.5f, 0f), new Vector3(doorW, H - doorHeight, T), wallM);
-                float panelW = doorW * 0.5f + 0.03f, panelH = doorHeight * 0.98f;
-                float cy = (doorHeight - H) * 0.5f;
-                for (int side = -1; side <= 1; side += 2)
-                    BuildShojiPanel(piece.transform, new Vector3(side * (doorW * 0.25f), cy, side * T * 0.18f),
-                        panelW, panelH, T * 0.22f, accentM);
+                Cube("Lintel", new Vector3(0f, head * 0.5f, 0f), new Vector3(doorW, H - head, T), wallM);
+                float panelW = doorW * 0.5f + 0.03f, panelH = head * 0.98f;
+                float cy = (head - H) * 0.5f;
+                Vector3 offset = new Vector3(doorW * .25f, 0f, T * .18f);
+                primaryLeaf = BuildShojiPanel(geometry, Vector3.up * cy - offset, panelW, panelH, T * .22f, accentM);
+                secondaryLeaf = BuildShojiPanel(geometry, Vector3.up * cy + offset, panelW, panelH, T * .22f, accentM);
                 break;
             }
 
@@ -1727,9 +1758,10 @@ public partial class GridSystem : MonoBehaviour
             {
                 // Straight jambs up to the springing line, then a semicircular head.
                 // The wall above the curve and the door leaf are cut into thin vertical
-                // slices that follow the arch. The leaf is walk-through, like the shoji.
-                float doorW = cellSize * 0.85f, r = doorW * 0.5f;
-                float spring = Mathf.Min(doorHeight - 0.25f, H - r - 0.1f); // keep the crown under the wall top
+                // slices that follow the arch. The leaf and knob share one hinge.
+                float r = doorW * 0.5f;
+                primaryLeaf = Hinge();
+                float spring = Mathf.Min(head - 0.25f, H - r - 0.1f); // keep the crown under the wall top
                 float sideW = (L - doorW) * 0.5f;
                 Cube("JambL", new Vector3(-(doorW + sideW) * 0.5f, 0f, 0f), new Vector3(sideW, H, T), wallM);
                 Cube("JambR", new Vector3((doorW + sideW) * 0.5f, 0f, 0f), new Vector3(sideW, H, T), wallM);
@@ -1740,16 +1772,11 @@ public partial class GridSystem : MonoBehaviour
                     float x = -r + sw * (i + 0.5f);
                     float archTop = spring + Mathf.Sqrt(Mathf.Max(0f, r * r - x * x)); // absolute height
                     Cube("ArchFill", new Vector3(x, (archTop + H) * 0.5f - H * 0.5f, 0f), new Vector3(sw + 0.002f, H - archTop, T), wallM);
-                    var leaf = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    leaf.name = "Leaf";
-                    Kill(leaf.GetComponent<Collider>());
-                    leaf.transform.SetParent(piece.transform, false);
                     float lh = archTop - 0.03f;
-                    leaf.transform.localPosition = new Vector3(x, lh * 0.5f - H * 0.5f, 0f);
-                    leaf.transform.localScale = new Vector3(sw * 0.98f, lh, T * 0.4f);
-                    leaf.GetComponent<MeshRenderer>().sharedMaterial = accentM;
+                    Cube("Leaf", new Vector3(x + r, lh * .5f - H * .5f, 0f),
+                        new Vector3(sw * .98f, lh, T * .4f), accentM, primaryLeaf);
                 }
-                Cube("Knob", new Vector3(r * 0.6f, 1.0f - H * 0.5f, T * 0.3f), new Vector3(0.05f, 0.05f, 0.05f), frameMaterial);
+                Cube("Knob", new Vector3(r * 1.6f, 1.0f - H * 0.5f, T * 0.3f), new Vector3(0.05f, 0.05f, 0.05f), frameMaterial, primaryLeaf);
                 break;
             }
 
@@ -1776,6 +1803,8 @@ public partial class GridSystem : MonoBehaviour
                 break;
             }
         }
+        piece.BindDoor(primaryLeaf, secondaryLeaf, doorW, head, H, T, closedModel,
+            closedModel != null ? geometry.GetComponentsInChildren<MeshRenderer>(true) : null);
     }
 
     /// <summary>Which side of a wall is the room: +1 when the cell on its local +Z
@@ -1785,18 +1814,21 @@ public partial class GridSystem : MonoBehaviour
     [System.NonSerialized] Material paperMaterial;
 
     /// <summary>One shoji panel: wooden frame + kumiko lattice over translucent paper.</summary>
-    void BuildShojiPanel(Transform parent, Vector3 center, float w, float h, float d, Material wood)
+    Transform BuildShojiPanel(Transform parent, Vector3 center, float w, float h, float d, Material wood)
     {
         if (paperMaterial == null) paperMaterial = CreateTransparentMaterial(new Color(0.97f, 0.95f, 0.88f, 0.8f));
         var panel = new GameObject("ShojiPanel").transform;
         panel.SetParent(parent, false);
         panel.localPosition = center;
+        panel.gameObject.AddComponent<BoxCollider>().size = new Vector3(w, h, d);
 
         void Bar(string n, Vector3 c, Vector3 s, Material m)
         {
             var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
             b.name = n;
-            Kill(b.GetComponent<Collider>()); // walk-through
+            var barCollider = b.GetComponent<Collider>();
+            barCollider.enabled = false;
+            Kill(barCollider);
             b.transform.SetParent(panel, false);
             b.transform.localPosition = c;
             b.transform.localScale = s;
@@ -1814,32 +1846,7 @@ public partial class GridSystem : MonoBehaviour
             Bar("KumikoV", new Vector3(-innerW * 0.5f + innerW * i / 3f, 0f, 0f), new Vector3(kumiko, innerH, d * 0.7f), wood);
         for (int i = 1; i <= 4; i++)
             Bar("KumikoH", new Vector3(0f, -innerH * 0.5f + innerH * i / 5f, 0f), new Vector3(innerW, kumiko, d * 0.7f), wood);
-    }
-
-    // Collider fallback for wall models that ship without one. Door walls get
-    // jambs + lintel boxes so the doorway stays walkable in first person.
-    void AddWallColliders(GameObject model, WallOpening opening, float L, float T, float H)
-    {
-        if (IsDoorLike(opening))
-        {
-            float doorW = cellSize * 0.85f;
-            float sideW = (L - doorW) * 0.5f;
-            var left = model.AddComponent<BoxCollider>();
-            left.center = new Vector3(-(doorW + sideW) * 0.5f, H * 0.5f, 0f);
-            left.size = new Vector3(sideW, H, T);
-            var right = model.AddComponent<BoxCollider>();
-            right.center = new Vector3((doorW + sideW) * 0.5f, H * 0.5f, 0f);
-            right.size = new Vector3(sideW, H, T);
-            var lintel = model.AddComponent<BoxCollider>();
-            lintel.center = new Vector3(0f, doorHeight + (H - doorHeight) * 0.5f, 0f);
-            lintel.size = new Vector3(doorW, H - doorHeight, T);
-        }
-        else
-        {
-            var box = model.AddComponent<BoxCollider>();
-            box.center = new Vector3(0f, H * 0.5f, 0f);
-            box.size = new Vector3(L, H, T);
-        }
+        return panel;
     }
 
     static void Kill(Object obj)

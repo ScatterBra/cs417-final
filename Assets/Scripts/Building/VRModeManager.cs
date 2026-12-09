@@ -247,7 +247,7 @@ public partial class VRModeManager : MonoBehaviour
     {
         float dt = Mathf.Min(Time.deltaTime, .05f);
         bool modal = PanelRequired;
-        if (btnY.WasPressedThisFrame()) ToggleControlPanel(modal);
+        if (HandlePanelInput(modal, Mathf.Min(Time.unscaledDeltaTime, .05f))) return;
         if (bm != null && bm.SessionStarted && btnX.WasPressedThisFrame() && grid != null)
         {
             grid.SetWallSeeThrough(!grid.WallSeeThrough);

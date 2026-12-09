@@ -16,6 +16,10 @@ public partial class VRModeManager
     CanvasGroup controlGroup;
     TMP_Text controllerLegend;
     bool previousModal, previousTabletop, headLocated;
+    const float PanelDistance = 1.05f;
+    const float PanelLiftSpeed = .7f; // player metres per second
+    float panelHeightOffset = -.14f;
+    bool adjustingPanelHeight;
     ClientBriefPanel brief;
     bool briefWasVisible, kitWasOpen, panelBeforeKit;
     readonly List<TrackedDeviceGraphicRaycaster> stowedRaycasters = new();
@@ -134,9 +138,43 @@ public partial class VRModeManager
         var head = xrCam.transform;
         var yaw = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
         float playerScale = rig.lossyScale.x;
-        controlPanel.SetPositionAndRotation(head.position + yaw * new Vector3(0f, -.14f, 1.05f) * playerScale,
-            yaw * Quaternion.Euler(8f, 0f, 0f));
+        controlPanel.SetPositionAndRotation(head.position + yaw * new Vector3(0f, panelHeightOffset, PanelDistance) * playerScale,
+            Quaternion.Euler(PanelPitch(), head.eulerAngles.y, 0f));
         RefreshControlLegend();
+    }
+
+    float PanelPitch() => -Mathf.Atan2(panelHeightOffset, PanelDistance) * Mathf.Rad2Deg;
+
+    // Tap Y to show/hide. Holding it makes the vertical stick move the panel
+    // independently of walking, tabletop zoom, and the player's physical height.
+    bool HandlePanelInput(bool modal, float dt)
+    {
+        if (controlPanel == null) return false;
+        if (btnY.IsPressed())
+        {
+            float stick = rightStick.ReadValue<Vector2>().y;
+            if (Mathf.Abs(stick) > stickDeadzone)
+            {
+                if (!adjustingPanelHeight) ShowControlPanel();
+                adjustingPanelHeight = true;
+                AdjustPanelHeight(stick, dt);
+            }
+            return true;
+        }
+        if (!btnY.WasReleasedThisFrame()) return false;
+        if (adjustingPanelHeight) SuppressHeldSticks();
+        else ToggleControlPanel(modal);
+        adjustingPanelHeight = false;
+        return true;
+    }
+
+    void AdjustPanelHeight(float stick, float dt)
+    {
+        float speed = Mathf.Sign(stick) * Mathf.InverseLerp(stickDeadzone, 1f, Mathf.Abs(stick));
+        float next = Mathf.Clamp(panelHeightOffset + speed * PanelLiftSpeed * dt, -1.5f, 2f);
+        controlPanel.position += Vector3.up * ((next - panelHeightOffset) * rig.lossyScale.x);
+        panelHeightOffset = next;
+        controlPanel.rotation = Quaternion.Euler(PanelPitch(), controlPanel.eulerAngles.y, 0f);
     }
 
     void ToggleControlPanel(bool modal)
@@ -192,9 +230,10 @@ public partial class VRModeManager
     {
         if (controllerLegend == null) return;
         string mode = tabletop ? "Left stick: pan   Right stick: orbit / zoom   Click right stick: recenter" :
-            "Left stick: walk   Right stick: snap turn   Grip: grab tool   Trigger: use held tool";
+            "Left stick: walk   Right stick: snap turn   Trigger: door / held tool   Grip: grab tool";
         string walls = grid != null && grid.WallSeeThrough ? "see-through" : "solid";
         controllerLegend.text = "Trigger: point and select   A: rotate   B: place   Right grip: cancel\n" +
-            $"Y: controls   X: walls ({walls})   Left Menu: build / walk   Click left stick: furniture\n" + mode;
+            $"Y: controls   Hold Y + right stick up/down: panel height   X: walls ({walls})\n" +
+            "Left Menu: build / walk   Click left stick: furniture   " + mode;
     }
 }

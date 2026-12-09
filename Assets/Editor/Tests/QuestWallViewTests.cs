@@ -7,6 +7,46 @@ using UnityEngine.XR.OpenXR;
 
 public class QuestWallViewTests
 {
+    [Test]
+    public void WalkDoorRayRequiresAnUnobstructedNearbyDoorFromEitherSide()
+    {
+        var root = new GameObject("Walk door ray test");
+        try
+        {
+            root.transform.position = Vector3.right * 6000f;
+            var walker = new GameObject("Walker");
+            walker.transform.SetParent(root.transform, false);
+            var door = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            door.transform.SetParent(root.transform, false);
+            door.transform.localPosition = Vector3.forward * 2f;
+            var wall = door.AddComponent<WallPiece>();
+            wall.opening = WallOpening.Door;
+            var target = typeof(WalkController).GetMethod("FindReachableDoor", BindingFlags.NonPublic | BindingFlags.Static);
+            WallPiece Pick(float z, Vector3 direction) => (WallPiece)target.Invoke(null, new object[]
+            {
+                new Ray(root.transform.position + Vector3.forward * z, direction), walker.transform
+            });
+
+            Physics.SyncTransforms();
+            Assert.AreSame(wall, Pick(0f, Vector3.forward));
+            Assert.AreSame(wall, Pick(4f, Vector3.back));
+            Assert.IsNull(Pick(-2f, Vector3.forward));
+
+            var obstacle = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            obstacle.transform.SetParent(root.transform, false);
+            obstacle.transform.localPosition = Vector3.forward;
+            Physics.SyncTransforms();
+            Assert.IsNull(Pick(0f, Vector3.forward));
+            obstacle.transform.SetParent(walker.transform, true);
+            Physics.SyncTransforms();
+            Assert.AreSame(wall, Pick(0f, Vector3.forward));
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+        }
+    }
+
     [TestCase(BuildTargetGroup.Android)]
     [TestCase(BuildTargetGroup.Standalone)]
     public void QuestWallViewUsesIndependentEyePasses(BuildTargetGroup target)

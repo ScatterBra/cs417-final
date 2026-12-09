@@ -157,6 +157,7 @@ public class BuildManager : MonoBehaviour
     Vector2 walkTapStart;
     float walkTapTime;
     bool walkTapValid;
+    bool walkDoorPress;
 
     void Start()
     {
@@ -929,6 +930,20 @@ public class BuildManager : MonoBehaviour
             return;
         }
 
+        var ray = vrPointer ? vrRay : cam.ScreenPointToRay(pointerPos);
+        if (pressedNow)
+            walkDoorPress = walking && walk.TryUseDoor(ray);
+        if (walkDoorPress)
+        {
+            floorDragging = gestureActive = gestureIsPan = false;
+            eraseLock = EraseKind.None;
+            if (!hasPendingFurn) HideGhost();
+            if (!hasPendingStair) HideStairGhost();
+            HideRoofGhost();
+            if (releasedNow || !press) walkDoorPress = false;
+            return;
+        }
+
         // --- tap vs pan: a short press is a tap (build action on release); once the
         // pointer travels far enough it becomes a one-finger camera pan (except the
         // Floor tool, which keeps its rectangle drag) ---
@@ -984,7 +999,6 @@ public class BuildManager : MonoBehaviour
 
         float planeY = grid.transform.position.y + grid.LevelBaseY(currentLevel);
         var plane = new Plane(Vector3.up, new Vector3(0f, planeY, 0f));
-        var ray = vrPointer ? vrRay : cam.ScreenPointToRay(pointerPos);
 
         // Geometry-first picking: aim at what you see (walls, furniture, stairs,
         // roofs are tall — the flat build plane alone would force aiming at their
